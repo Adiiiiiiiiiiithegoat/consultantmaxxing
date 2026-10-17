@@ -128,7 +128,8 @@ class Web:
         key = DiskCache.key({"url": url})
         if not fresh and (hit := self.page_cache.get(key)):
             self._trace("fetch", url=url, cached=True)
-            return Page(**hit)
+            fetched = self.page_cache._path(key).stat().st_mtime
+            return published(Page(**hit), time.strftime("%Y%m%d", time.localtime(fetched)))
         if not self.allowed(url):
             self._trace("fetch", url=url, blocked="robots.txt")
             return Page(url, "", "", error="disallowed by robots.txt")
@@ -142,10 +143,21 @@ class Web:
             page = parse(url, r.content, r.headers.get("content-type", ""))
         except (httpx.HTTPError, ValueError) as e:
             page = Page(url, "", "", error=repr(e)[:300])
+        page = published(page, time.strftime("%Y%m%d"))
         if not page.error:
             self.page_cache.set(key, vars(page))
         self._trace("fetch", url=url, cached=False, chars=len(page.text), error=page.error)
         return page
+
+
+def published(page: Page, fetched_day: str) -> Page:
+    """A 'publication' date on or after the day the page was fetched is the fetch date, not
+    when it was written (real-smoke-eternal-v2: a Q4 FY25 report came back dated the day of
+    the run, so 'the three months' read as Q4 FY26). Drop it: the period then has to come
+    from the text itself."""
+    if page.date and page.date.replace("-", "")[:8] >= fetched_day:
+        page.date = None
+    return page
 
 
 def parse(url: str, content: bytes, content_type: str) -> Page:

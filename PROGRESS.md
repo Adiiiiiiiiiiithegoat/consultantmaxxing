@@ -1023,3 +1023,57 @@ untouched 12; losses in maths, structure, recommendation; 10/18 within budget.
 5. A failed web search is retried once after 5 s.
 Not done: cutting calls (the extra calls are the write-up and repair, which the product
 needs). If the rerun still loses on maths, try `max_research: 0` in case mode as an ablation.
+
+### 2026-10-17: gate 2 passed; fixes from reading its memos (branch `single-agent`)
+Gate 2: both real-mode runs completed with `passed: true`. Gate 1 rerun (`agent-train18-v2`):
+3.56 vs C with Opus 3.53 on all 18, but 3.55 vs 3.57 on the untouched 12 (strictly below the
+gate's ">= on the untouched 12"; within noise, not yet decided).
+Problems in the gate 2 memos, and the fixes:
+1. **Fiscal periods from the question.** In `real-smoke-eternal`, the extractor labelled figures
+   for the quarter ended March 2026 (from an April 2026 article) "Q4 FY25", the period the
+   question named. Fix: the extractor prompt gets the page's publication date and must take
+   the period from the source (relative wording resolved against that date), never from the
+   question, else 'unknown'. A deterministic check (`extract.checked_period`) keeps a period
+   only if its year is named in the excerpt/title/header or is the fiscal year in progress
+   or just ended at publication; anything else, and any yearless period, becomes 'unknown'.
+   An unverifiable table-column pick is now 'unknown' too (was ''). Regression test with the
+   Eternal case: `tests/test_periods_sources.py`.
+2. **Question period vs evidence period.** The validator now reads a claim that states no
+   period as the question's fiscal period(s) (FY24, FY2024-25, 2024-25; bare years are left
+   out so a case's "since 2019" isn't a period). A cited fact from another year is flagged
+   unless the sentence names its period ("latest available, Q4 FY26"); facts of unknown
+   period pass in that reading (nothing is claimed). The agent prompt, write-up and repair
+   prompt say: get the right period's figure or state "latest available (period)". Changed
+   one existing assert (`test_deliverables`: a silent claim in an FY2023-24 question citing a
+   Jul 2026 fact was "not checked", now flagged); this is the requested rule, not a weakening.
+3. **Primary sources and basis.** Research plan queries name the company's own results
+   release / investor presentation / shareholder letter / annual report; company paths
+   (`press-release`, `investor-presentation`, `shareholder-letter`) on unknown domains rank as
+   filings (5) above press (4). New `basis` field on facts (consolidated | standalone | '',
+   kept only if the word is in the source; old fact DBs get the column on open); the brief
+   prefers consolidated unless asked; basis shown in research output, evidence, sources.md
+   (now also with Period) and model.xlsx Inputs.
+4. **Live formulas.** The agent's `analyse` action now takes `formulas` (name, expression over
+   F#/S#/earlier names); they become Excel formulas in model.xlsx and are checked against the
+   sandbox value (problems shown to the agent next turn). `validate.missing_formulas`: an
+   analysis that reads FACTS[...]/ASSUMPTIONS[...] and outputs a derived number with no
+   formula fails validation (case-mode scripts over client replies are exempt: those facts
+   have no numeric value to reference).
+
+**Live check, `real-smoke-eternal-v2`** (Opus agent, 62 calls, ~298K tokens): passed, 16 live
+formulas (v1: 0), 26 inputs. The memo labels every figure outside FY2024-25 as "latest
+available, Q4 FY26" and states the Q4 FY25 Blinkit loss correctly; facts from April 2026
+articles are labelled Q4 FY26. New bug found: one ET page that reports Q4 FY25 came back
+dated the day of the run (the fetch date, not the publication date), so its "three months"
+figures were labelled Q4 FY26 (the memo itself didn't misuse them). Fixed after the run:
+`web.published` drops a page date on or after the day it was fetched (cache hits use the
+cache file's date), and the `financial-results` / `quarterly-results` path hints were
+removed (a news slug used one and ranked as a filing). Primary sources: the research looked
+for the shareholder letter and read the company's IR pages first, but they yielded no facts
+(index pages, and the NSE copy of the letter timed out); all facts came from the press, and
+no source stated a basis. Four figures were removed as unverified: one false positive (the
+year-ago figure in a sentence whose period is in the previous sentence), one rejected
+secondary figure, and the "31" of "March 31, 2025" (the validator treats a day of the month
+as a number; both of these were already there).
+Offline suite: 174 passed.
+**Not re-confirmed live:** the fetch-date fix (it needs another real-mode run).

@@ -183,15 +183,17 @@ assumptions.md, validation.json), `passed: true`, and every number in memo.md tr
 row in sources.md, model.xlsx or assumptions.md. Read the memo's "Figures removed as
 unverified" list: a long list means the write-up isn't citing its evidence. ~10-20 min each.
 
-*Gate 3: partner on vs off (the 6 new train cases).* Run after gate 1 (it compares with
-`agent-train18`). The investigation and first draft make the same calls as gate 1, so they
-replay from the cache; only the reviews, revision and repair are new:
+*Gate 3: partner on vs off (the 6 new train cases, p059-p081).* The gate 2 fixes (2026-10-17)
+changed the agent's prompts, so `agent-train18(-v2)` no longer matches the current code: both
+arms run fresh, partner off first. Partner on then replays the off arm's investigation and
+first draft from the cache; only its reviews, revision and repair are new:
 ```
-cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split train --n 18 --skip 12 --name agent-partner-new6 --profile agent-partner; uv run python -m consultant.evals.report --compare agent-train18 agent-partner-new6
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split train --n 18 --skip 12 --name agent-new6-v3 --profile agent; uv run consult eval system --split train --n 18 --skip 12 --name agent-partner-new6 --profile agent-partner; uv run python -m consultant.evals.report --compare agent-new6-v3 agent-partner-new6 agent-train18-v2
 ```
-The `--compare` tables cover the cases both runs have (the new 6). Keep the flag only if
-partner-on beats partner-off overall without losing key insight or recommendation; otherwise
-delete it. ~20-30 min.
+The `--compare` tables cover the cases every run has (the new 6; `agent-train18-v2` is for
+reference, to see what the gate 2 fixes did on their own). Keep the flag only if partner-on
+beats partner-off overall without losing key insight or recommendation; otherwise delete it.
+~40-60 min (the off arm is a full run).
 
 ## 5. Phase 6: deliverables
 Gate ran offline (validator, live formulas, action titles). Deferred live check:

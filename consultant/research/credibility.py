@@ -31,7 +31,7 @@ BLOGS = ("medium.com", "quora.com", "reddit.com", "blogspot.", "wordpress.", "su
 # only checked on domains no list above knows, so a news site's /press-release/ stays press
 IR_HINTS = ("/investor", "/investors", "annual-report", "annualreport", "/ir/", "integrated-report",
             "press-release", "pressrelease", "investor-presentation", "shareholder-letter",
-            "shareholders-letter", "financial-results", "quarterly-results")
+            "shareholders-letter")  # not "financial-results": news slugs use it too
 
 
 def _match(host: str, domains) -> bool:

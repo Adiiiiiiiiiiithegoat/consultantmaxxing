@@ -322,7 +322,8 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Fix: a figure for another period than the question's must say so (validator + agent prompt)
 - [x] Fix: company's own reports rank above news; consolidated by default; basis recorded per fact
 - [x] Fix: agent analyses give live formulas; validator requires one when an analysis derives figures
-- [ ] Rerun the Eternal real-mode case as `real-smoke-eternal-v2` to confirm the fixes
+- [x] Rerun the Eternal real-mode case as `real-smoke-eternal-v2` to confirm the fixes
+- [x] Fix: a page date on or after the fetch day is not a publication date (found in v2)
 - [ ] Gate: partner on vs off on the 6 new train cases; decide whether the flag stays
 - [ ] Delete the legacy pipeline once the agent beats it; then the test split once
 

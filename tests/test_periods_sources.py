@@ -114,6 +114,16 @@ def test_company_reporting_ranks_above_news():
     assert classify("https://www.asianpaints.com/investor-presentation-fy25.pdf") == "filing"
     assert classify("https://www.livemint.com/companies/press-release/x.html") == "press"
     assert classify("https://www.stockezee.com/stocks/asianpaint/results") == "trade"
+    assert classify("https://www.financeoutlookindia.com/news/fastcommerce-platform-eternal-"
+                    "unveils-q4fy25-financial-results-nwid-5049.html") == "trade"   # news slug
+
+
+def test_a_date_from_the_fetch_day_is_not_a_publication_date():
+    # real-smoke-eternal-v2: a Q4 FY25 report came back dated the day of the run
+    from consultant.research.web import published
+    assert published(et_page(), "20261017").date == "2026-04-28"
+    assert published(Page(ET, "t", "x", date="2026-10-17"), "20261017").date is None
+    assert published(Page(ET, "t", "x", date="20261018"), "20261017").date is None
 
 
 def _formula_run(tmp_path, eid, formulas):
