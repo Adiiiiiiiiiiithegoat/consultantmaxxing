@@ -38,13 +38,15 @@ def build(ws, path: Path) -> dict:
     wb = Workbook()
     inp = wb.active
     inp.title = "Inputs"
-    inp.append(["ID", "Description", "Value", "Unit", "Period", "Source / rationale", "Type"])
+    inp.append(["ID", "Description", "Value", "Unit", "Period", "Source / rationale", "Type",
+                "Basis"])
     cell_of: dict[str, str] = {}
     for f in ws.facts.facts(eid):
         if f.value is None:
             continue
         inp.append([f"F{f.id}", f.claim[:200], f.value, f.unit, f.period,
-                    f.source_url, f"fact ({f.source_type}, credibility {f.credibility})"])
+                    f.source_url, f"fact ({f.source_type}, credibility {f.credibility})",
+                    f.basis])
         cell_of[f"F{f.id}"] = f"Inputs!$C${inp.max_row}"
     for a in ws.facts.assumptions(eid):
         inp.append([f"S{a.id}", a.name, a.value, a.unit, "", a.rationale, "ASSUMPTION (estimate)"])

@@ -343,7 +343,12 @@ def test_cited_fact_must_be_for_the_period_the_claim_states(tmp_path):
     assert not flags("FY24 gross margin 43.59%", fy24)[0]           # same year: fine
     assert flags("FY24 gross margin 43.59%", q4fy24)[0]             # quarter cited for year
     assert not flags("Q4 FY24 gross margin 43.59%", q4fy24)[0]      # quarter for quarter
-    assert not flags("Gross margin was 43.59%", q2026)[0]           # no period claimed
+    silent = flags("Gross margin was 43.59%", q2026)[0]             # no period claimed: reads
+    assert silent and "states no period" in silent[0]["detail"]     # as the question's FY24
+    assert not flags("Gross margin was 43.59%", fy24)[0]
+    assert not flags("Gross margin was 43.59%", q4fy24)[0]          # same year is enough
+    assert not flags("Gross margin was 43.59%", undated)[0]         # unknown period: no claim
+    assert not flags("Latest available (Jul 2026): gross margin 43.59%", q2026)[0]
     fy_label = fact(43.59, "Mar 2024", "Gross margin | Mar 2024 | 43.59%")
     assert not flags("FY24 gross margin 43.59%", fy_label)[0]       # 'Mar 2024' = FY24
     assert flags("FY2023-24 gross margin 43.59%", undated)[0]       # web fact, no period

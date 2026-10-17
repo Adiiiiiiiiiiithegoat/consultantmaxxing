@@ -317,7 +317,12 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Fix: research cap no longer ends the engagement; per-question cap 30K
 - [x] Fix: no model-guessed estimates in case mode; list outputs citable; structure up front; search retry
 - [ ] Gate 1 rerun: `agent-train18-v2` on the 18 train cases
-- [ ] Gate: 2 real-mode smoke runs on public-company questions; complete deliverables, validation passed
+- [x] Gate: 2 real-mode smoke runs on public-company questions; complete deliverables, validation passed
+- [x] Fix: fiscal period from the source and its publication date, never the question; 'unknown' when unclear
+- [x] Fix: a figure for another period than the question's must say so (validator + agent prompt)
+- [x] Fix: company's own reports rank above news; consolidated by default; basis recorded per fact
+- [x] Fix: agent analyses give live formulas; validator requires one when an analysis derives figures
+- [ ] Rerun the Eternal real-mode case as `real-smoke-eternal-v2` to confirm the fixes
 - [ ] Gate: partner on vs off on the 6 new train cases; decide whether the flag stays
 - [ ] Delete the legacy pipeline once the agent beats it; then the test split once
 

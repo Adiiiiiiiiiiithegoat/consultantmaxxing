@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from consultant import deliverables
 from consultant.agents import partner, storyliner
-from consultant.agents.analyst import TEMPLATES_DOC, preamble
+from consultant.agents.analyst import TEMPLATES_DOC, FormulaRow, preamble
 from consultant.agents.engagement_manager import best_reviewed, evidence_text, fallback_draft
 from consultant.agents.research_associate import ResearchAssociate
 from consultant.config import profile as load_profile
@@ -49,18 +49,27 @@ _ACTIONS = {
                 "never sees it. Do every calculation this way, never in your head. List any "
                 "estimate the script uses that no reply or source gave under 'assumptions' "
                 "(name, value, unit, rationale): each becomes an S# you can read as "
-                "ASSUMPTIONS['S#']; FACTS[#] holds the value of each fact F#."),
+                "ASSUMPTIONS['S#']; FACTS[#] holds the value of each fact F#. Give each derived "
+                "figure (margin, growth rate, ratio, bridge step) under 'formulas' too: the "
+                "same calculation over F#, S# and earlier formula names (+ - * / ** and "
+                "parentheses), named as the RESULT key, which must hold the unrounded value; "
+                "these become live formulas in the model spreadsheet."),
     "research": ("'research': content is one self-contained web research question about ONE "
                  "figure or fact: one company or market, one metric, one period (e.g. 'Acme "
                  "Ltd consolidated EBITDA margin FY2024-25'); ask several questions for "
-                 "several figures. A research associate searches the web and returns sourced "
-                 "facts, each with an id F#."),
+                 "several figures. For a company's financials, ask for its own annual report, "
+                 "results release or investor presentation figure, consolidated unless the "
+                 "question says otherwise. A research associate searches the web and returns "
+                 "sourced facts, each with an id F#, period and source date."),
     "finish": ("'finish': END the engagement with your answer to the original problem: the "
                "recommendation first, then the supporting analysis and next steps."),
 }
 _EVIDENCE = ("Every client reply with data, research fact, analysis result and estimate has an "
              "id (F#, A#, S#). Your final answer is written up citing these ids: never state a "
-             "number that isn't in one of them.")
+             "number that isn't in one of them. Periods: if the question names a period (e.g. "
+             "FY2024-25) and a figure is for another one, research the right period's figure "
+             "or say plainly that the answer uses the latest available (name the period); "
+             "never mix periods silently.")
 
 
 def system_prompt(mode: str) -> str:
@@ -94,13 +103,17 @@ class AgentTurn(BaseModel):
     content: str
     assumptions: list[NewAssumption] = Field(default_factory=list, description="analyse only: "
                                              "estimates the script uses (become S#)")
+    formulas: list[FormulaRow] = Field(default_factory=list, description="analyse only: "
+                                       "each derived figure as a formula over F#/S#")
 
 
 WRITE_UP = ("Write the final answer above up as the client deliverable. Keep its "
             "recommendation, key insight and reasoning; cite the evidence ids each claim and "
             "number comes from (only ids listed in EVIDENCE). Make the first argument the "
             "structure of the problem: the issue tree or framework you used, its branches, "
-            "and which branches the evidence ruled in or out.")
+            "and which branches the evidence ruled in or out. State the period of each figure "
+            "that is not for the period the question names (e.g. 'latest available, Q4 "
+            "FY26').")
 
 
 class Agent:
@@ -177,7 +190,8 @@ class Agent:
         self.ws.facts.set_verified(fid, True, "client-provided case data")
         return [f"F{fid}"]
 
-    def _analyse(self, code: str, estimates: list[NewAssumption]) -> None:
+    def _analyse(self, code: str, estimates: list[NewAssumption],
+                 formulas: list[FormulaRow] = ()) -> None:
         eid = self.ws.state.engagement_id
         sids = [f"S{self.ws.facts.add_assumption(Assumption(engagement_id=eid, **a.model_dump()))}"
                 for a in estimates]
@@ -186,9 +200,12 @@ class Agent:
         facts, assumptions = self.ws.facts.facts(eid), self.ws.facts.assumptions(eid)
         purpose = code.strip().splitlines()[0].lstrip("# ").strip() if code.strip() else ""
         rec = self.ws.run_analysis(purpose[:60] or f"analysis_{n}", purpose[:200],
-                                   preamble(facts, assumptions) + code)
+                                   preamble(facts, assumptions) + code,
+                                   formulas=[f.model_dump() for f in formulas])
         out = (json.dumps(rec.result, default=str)[:2000] if rec.ok and rec.result else
                f"FAILED: {rec.error or 'the script did not set RESULT'}")
+        if rec.formula_issues:  # the next analysis can fix them; the validator lists them
+            out += f"\nFORMULA PROBLEMS: {'; '.join(rec.formula_issues)}"
         self._add("result", out, [rec.id] if rec.ok and rec.result else [])
 
     def _research(self, question: str) -> None:
@@ -204,7 +221,8 @@ class Agent:
         b = res.brief
         lines = [f"{b.answer} (confidence: {b.confidence}; gaps: {b.gaps or 'none'})"]
         lines += [f"F{f.id}: {f.claim} | {'' if f.value is None else f'{f.value:g} {f.unit}'} "
-                  f"| {f.period} | {f.source_title or f.source_url} ({f.source_date or 'undated'})"
+                  f"| {f.period}" + (f" | {f.basis}" if f.basis else "")
+                  + f" | {f.source_title or f.source_url} ({f.source_date or 'undated'})"
                   for f in res.facts]
         ids = [f"F{f.id}" for f in res.facts]
         if est := res.estimate:
@@ -243,7 +261,7 @@ class Agent:
                     if turn.action == "ask":
                         self._ask(turn.content)
                     elif turn.action == "analyse":
-                        self._analyse(turn.content, turn.assumptions)
+                        self._analyse(turn.content, turn.assumptions, turn.formulas)
                     else:
                         self._research(turn.content)
             except BudgetExceeded as e:

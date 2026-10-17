@@ -7,7 +7,7 @@ import re
 
 from consultant.agents.storyliner import Draft
 from consultant.deliverables.model_xlsx import _flatten
-from consultant.research.extract import numbers_in
+from consultant.research.extract import PERIOD, numbers_in, period_key
 
 _NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?![\w])")
 _REFS = re.compile(r"\b[FAS]\d+\b")
@@ -85,9 +85,10 @@ _DEFERRAL = re.compile(
     r"research|information)\b[^.]*\.?\s*$", re.I)
 
 
-# A period stated in a claim: FY24, Q4 FY24, FY2023-24, 2023-24, 2024.
-_PERIOD = re.compile(r"\b(?:Q[1-4]\s*)?FY\s*['’]?\d{2,4}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b"
-                     r"|\b(?:19|20)\d{2}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b", re.I)
+# A fiscal period the question names (FY24, FY2024-25, 2024-25): a claim stating no period
+# reads as that one. ponytail: bare years are left out, a case's "since 2019" isn't a period.
+_FISCAL = re.compile(r"\bFY\s*['’]?\d{2,4}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b"
+                     r"|\b(?:19|20)\d{2}\s*[-–—‑‐/]\s*\d{2}\b", re.I)
 # Sub-year periods. Month names are not used: "Mar 2024" often labels a full fiscal year.
 _SUB_YEAR = re.compile(r"\bQ[1-4]\b|\bH[12]\b|quarter|\b\d+M\b|\bmonths?\b", re.I)
 
@@ -96,26 +97,34 @@ def _segments(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.;!?])\s+", text) if s.strip()]
 
 
-def period_mismatches(ws, segments: list[str], refs: list[str]) -> list[tuple[str, str]]:
+def question_periods(question: str) -> set[str]:
+    return {period_key(m.group()) for m in _FISCAL.finditer(question)}
+
+
+def period_mismatches(ws, segments: list[str], refs: list[str],
+                      implied: set[str] = frozenset()) -> list[tuple[str, str]]:
     """(number, why) for numbers whose cited fact is for another period than the claim states
     (e.g. a Jul 2026 quarterly margin cited for FY24). Only facts whose own value is the
-    number count (a number elsewhere in a table-row quote has no known column); a claim with
-    no stated period isn't checked; client-interview facts carry no period and are skipped."""
-    from consultant.research.triangulate import period_key
+    number count (a number elsewhere in a table-row quote has no known column). A claim with
+    no stated period reads as `implied` (the question's fiscal periods): a figure from another
+    year must say so ('latest available: Q4 FY26'); there only the year is compared and facts
+    of unknown period pass. Client-interview facts carry no period and are skipped."""
     facts = {f"F{f.id}": f for f in ws.facts.facts(ws.state.engagement_id)}
     cited = [facts[r.strip()] for r in refs if r.strip() in facts
              and facts[r.strip()].value is not None]
     out = []
     for seg in segments:
-        stated = {period_key(m.group()) for m in _PERIOD.finditer(seg)}
+        stated = {period_key(m.group()) for m in PERIOD.finditer(seg)}
+        silent = not stated
+        stated = stated or set(implied)
         if not stated or not cited:
             continue
-        annual = not _SUB_YEAR.search(seg)
+        annual = not silent and not _SUB_YEAR.search(seg)
 
-        def fits(f, stated=stated, annual=annual) -> bool:
+        def fits(f, stated=stated, annual=annual, silent=silent) -> bool:
             key = period_key(f.period or "")
             if not key.isdigit():
-                return not f.source_url.startswith("http")
+                return silent or not f.source_url.startswith("http")
             return key in stated and not (annual and _SUB_YEAR.search(f.period))
         for m in _NUM.finditer(_FY.sub(" ", _REFS.sub(" ", seg))):
             n = m.group(1)
@@ -123,8 +132,11 @@ def period_mismatches(ws, segments: list[str], refs: list[str]) -> list[tuple[st
             if hits and not any(fits(f) for f in hits) and not re.fullmatch(r"(19|20)\d{2}", n):
                 out.append((n, ", ".join(f"F{f.id} is for '{f.period or 'no stated period'}'"
                                          for f in hits)
-                            + f", the claim is for {'/'.join(sorted(stated))}"
-                            + ("" if not annual else " (full year)")))
+                            + (f", the claim states no period, so it reads as the question's "
+                               f"{'/'.join(sorted(stated))}: state the evidence's period"
+                               if silent else
+                               f", the claim is for {'/'.join(sorted(stated))}"
+                               + ("" if not annual else " (full year)"))))
     return out
 
 
@@ -136,6 +148,7 @@ def defers(answer: str) -> bool:
 def validate_draft(ws, d: Draft) -> list[dict]:
     question = ws.state.problem_statement + " " + str(ws.state.scope.get("restated_question", ""))
     context = numbers_in(question)
+    implied = question_periods(question)
     all_refs = sorted({r for a in d.arguments for r in a.refs} | {r for s in d.slides
                                                                   for r in s.refs}
                       | set(d.key_evidence))
@@ -148,7 +161,8 @@ def validate_draft(ws, d: Draft) -> list[dict]:
         if bad:
             issues.append({"where": where, "kind": "unsupported_number", "numbers": bad,
                            "detail": f"{', '.join(bad)} not found in cited evidence {refs}"})
-        if wrong := period_mismatches(ws, segs if segs is not None else _segments(text), refs):
+        if wrong := period_mismatches(ws, segs if segs is not None else _segments(text), refs,
+                                      implied):
             issues.append({"where": where, "kind": "period_mismatch",
                            "numbers": [n for n, _ in wrong],
                            "detail": "; ".join(f"{n}: {why}" for n, why in wrong)})
@@ -175,6 +189,26 @@ def validate_draft(ws, d: Draft) -> list[dict]:
     if unknown:
         issues.append({"where": "refs", "kind": "unknown_ref", "detail": f"unknown {unknown}"})
     return issues
+
+
+def missing_formulas(ws) -> list[str]:
+    """An analysis that derives figures from inputs (reads FACTS[...] / ASSUMPTIONS[...] and
+    outputs a number that isn't an input) must give at least one live formula for model.xlsx.
+    Case-mode client replies have no numeric value to reference, so scripts over them only
+    are exempt."""
+    inputs = list(ws.input_values().values())
+    out = []
+    for a in ws.state.analyses:
+        code = ws.dir / a.dir / "code.py"
+        if not a.ok or a.formulas or not code.exists():
+            continue
+        if not re.search(r"\b(?:FACTS|ASSUMPTIONS)\[", code.read_text(encoding="utf-8")):
+            continue
+        if any(all(abs(v - x) > 1e-9 * max(1, abs(x)) for x in inputs)
+               for v in _flatten(a.result).values()):
+            out.append(f"{a.id}: derives figures from inputs but has no live formula; give "
+                       "the derived figures (margins, growth, bridge steps) as formulas")
+    return out
 
 
 def _known(ws, ref: str) -> bool:

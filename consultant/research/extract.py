@@ -25,7 +25,10 @@ class PageFact(BaseModel):
     unit: str = Field(description="unit/scale as written, e.g. 'crore', 'lakh crore', "
                                   "'million', '%', 'USD billion', 'people'")
     entity: str
-    period: str = Field(description="e.g. FY2023-24, 2023, Q1 FY25; empty if none")
+    period: str = Field(description="the period the figure is for, as the source itself "
+                        "establishes it, e.g. FY2023-24, 2023, Q1 FY25; 'unknown' if unclear")
+    basis: str = Field(default="", description="company financials: 'consolidated' or "
+                       "'standalone' as the source states it; empty if not stated")
     quote: str = Field(description="the sentence copied character-for-character from the "
                                    "text, containing the value")
     header: str = Field(default="", description="if the quote is a table row: the table's "
@@ -43,7 +46,14 @@ EXTRACT_SYS = (
     "figure asked for; include closely related figures (other years, units) only if they "
     "help answer. For a table row holding several years, `value` and `period` must be the "
     "column for the year asked about, and `header` must copy the header row that shows the "
-    "years. Return at most 5 facts; return an empty list if nothing is relevant.")
+    "years. `period` is the period the figure is for as the SOURCE establishes it (its "
+    "headings, table header, 'quarter ended ...') together with its publication date: "
+    "relative wording ('during the quarter', 'this year', 'the March quarter') means the "
+    "latest such period before publication, e.g. 'the quarter' in an article published in "
+    "April 2026 is the quarter ended March 2026 (Q4 FY26 for an April-March year). Never take "
+    "the period from the question; if the source leaves it unclear, write 'unknown'. "
+    "`basis`: for company financials, 'consolidated' or 'standalone' as the source states "
+    "it, else empty. Return at most 5 facts; return an empty list if nothing is relevant.")
 
 
 _EMPTY_CELLS = re.compile(r"\|(?:[ \t]*\|)+")  # "|  |  |  |" runs in scraped tables
@@ -109,6 +119,43 @@ SYNONYMS = [
     ("sales", "volumes", "units sold", "dispatches"),
     ("generation", "generated", "billion units", "bu"),
 ]
+
+
+def period_key(p: str) -> str:
+    """'FY2023-24', 'FY 24', '2023-24', 'fiscal 2024' -> '2024' (fiscal year end)."""
+    years = re.findall(r"(?:19|20)\d{2}|(?<!\d)\d{2}(?!\d)", p)
+    if not years:
+        return re.sub(r"[^a-z0-9]+", "", p.lower())
+    y = years[-1]
+    return y if len(y) == 4 else "20" + y
+
+
+# A period named in text: FY24, Q4FY25, FY2023-24, 2023-24, March 2025 (its year).
+PERIOD = re.compile(r"\b(?:Q[1-4]\s*)?FY\s*['’]?\d{2,4}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b"
+                    r"|\b(?:19|20)\d{2}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b", re.I)
+
+
+def checked_period(period: str, source_text: str, page_date: str | None) -> str:
+    """The extractor's period, kept only if the source supports it: its year is named in the
+    source text, or it is the fiscal year in progress or just ended at publication (an
+    April-March year ending in the publication year, or the next one). Anything else, and
+    any period without a year, is 'unknown' (real-smoke-eternal: Q4 FY26 figures from an
+    April 2026 article were labelled Q4 FY25, the year the question asked about).
+    ponytail: a source that also names the wrong year elsewhere still passes; the prompt
+    rule (period from the source, never the question) is the first line."""
+    key = period_key(period)
+    if not key.isdigit():
+        return "unknown"
+    named = {period_key(m.group()) for m in PERIOD.finditer(unicodedata.normalize(
+        "NFKC", source_text))}
+    year = (page_date or "")[:4]
+    at_publication = {year, str(int(year) + 1)} if year.isdigit() else set()
+    return period if key in named | at_publication else "unknown"
+
+
+def checked_basis(basis: str, source_text: str) -> str:
+    b = basis.strip().lower()
+    return b if b in ("consolidated", "standalone") and b in source_text.lower() else ""
 
 
 def period_variants(question: str) -> set[str]:
@@ -188,7 +235,7 @@ def expand_table_fact(f: PageFact) -> list[PageFact]:
     values = numbers_in(re.sub(r"\((?:[ivxl+\s]+)\)", " ", f.quote, flags=re.I))  # drop (I+II)
     unverified = not f.header or norm(f.header) == norm(f.quote)
     if is_table_like(f.quote) and len(values) >= 2 and unverified:
-        return [f.model_copy(update={"period": ""})]
+        return [f.model_copy(update={"period": "unknown"})]
     if not (is_table_like(f.quote) and is_table_like(f.header, 1)) or unverified:
         return [f]
     years = header_years(f.header)
@@ -212,7 +259,9 @@ def extract_facts(llm: LLM, page: Page, question: str,
     for chunk in chunks(text, question):
         msgs = [{"role": "system", "content": EXTRACT_SYS},
                 {"role": "user", "content": f"QUESTION: {question}\nSOURCE: {page.title} "
-                                            f"({page.url})\n\nEXCERPT:\n{chunk}"}]
+                                            f"({page.url}), published "
+                                            f"{page.date or 'date unknown'}"
+                                            f"\n\nEXCERPT:\n{chunk}"}]
         try:
             found = llm.structured(role, msgs, PageFacts).facts
         except StructuredOutputError:
@@ -227,6 +276,9 @@ def extract_facts(llm: LLM, page: Page, question: str,
                 f.header = ""  # unverifiable context is dropped, not trusted
             if not f.header and is_table_like(f.quote):
                 f.header = find_header(text, f.quote)
+            context = f"{page.title}\n{chunk}\n{f.header}"
+            f.period = checked_period(f.period, context, page.date)
+            f.basis = checked_basis(f.basis, context)
             for g in expand_table_fact(f):
                 if not any(norm(g.quote) == norm(k.quote) and g.value == k.value
                            and g.period == k.period for k in kept):

@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS facts (
   unit TEXT NOT NULL DEFAULT '',
   entity TEXT NOT NULL DEFAULT '',
   period TEXT NOT NULL DEFAULT '',
+  basis TEXT NOT NULL DEFAULT '',  -- company financials: consolidated | standalone | ''
   source_url TEXT NOT NULL CHECK (length(source_url) > 0),
   source_title TEXT NOT NULL DEFAULT '',
   source_date TEXT,
@@ -55,6 +56,7 @@ class Fact(BaseModel):
     unit: str = ""
     entity: str = ""
     period: str = ""
+    basis: str = ""
     source_url: str
     source_title: str = ""
     source_date: str | None = None
@@ -87,6 +89,8 @@ class FactStore:
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        if "basis" not in {r[1] for r in self.db.execute("PRAGMA table_info(facts)")}:
+            self.db.execute("ALTER TABLE facts ADD COLUMN basis TEXT NOT NULL DEFAULT ''")
         self.lock = threading.Lock()
 
     def _insert(self, table: str, row: dict) -> int:

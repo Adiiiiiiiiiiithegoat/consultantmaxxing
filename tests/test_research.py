@@ -325,7 +325,7 @@ def test_duplicated_year_columns_and_headerless_rows():
     assert expand_table_fact(mixed) == [mixed]          # quarter and year share a year
     bare = row.model_copy(update={"quote": "Net Profit | 26,233 | 26,713 | 29,440",
                                   "header": "", "period": "FY2023-24"})
-    assert expand_table_fact(bare)[0].period == ""     # unverifiable column pick
+    assert expand_table_fact(bare)[0].period == "unknown"  # unverifiable column pick
     single = row.model_copy(update={"quote": "Net profit | 26,233", "header": ""})
     assert expand_table_fact(single) == [single]        # one value: nothing to mix up
 

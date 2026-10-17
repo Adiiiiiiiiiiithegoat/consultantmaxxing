@@ -27,7 +27,11 @@ AGGREGATORS = ("stockanalysis.com", "macrotrends.net", "screener.in", "tickertap
 BLOGS = ("medium.com", "quora.com", "reddit.com", "blogspot.", "wordpress.", "substack.com",
          "linkedin.com", "facebook.com", "x.com", "twitter.com", "youtube.com", "scribd.com",
          "slideshare.net")
-IR_HINTS = ("/investor", "/investors", "annual-report", "annualreport", "/ir/", "integrated-report")
+# a company's own reporting (annual report, results release, investor presentation, letter);
+# only checked on domains no list above knows, so a news site's /press-release/ stays press
+IR_HINTS = ("/investor", "/investors", "annual-report", "annualreport", "/ir/", "integrated-report",
+            "press-release", "pressrelease", "investor-presentation", "shareholder-letter",
+            "shareholders-letter", "financial-results", "quarterly-results")
 
 
 def _match(host: str, domains) -> bool:

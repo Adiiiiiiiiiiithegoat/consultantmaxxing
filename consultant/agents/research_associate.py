@@ -61,16 +61,20 @@ class ResearchResult:
 PLAN_SYS = ("You are a research associate at a strategy consultancy. Write web search queries "
             "that will find authoritative sources (annual reports, regulators, government "
             "statistics, established business press) for the question. One query should find "
-            "the primary source's short results announcement (the company's results press "
-            "release, or the ministry/regulator's press note) rather than a full annual "
-            "report; another should find established business-press coverage of the figure. "
+            "the primary source: for a company's financials, the company's own results press "
+            "release, investor presentation, shareholder letter or annual report (name the "
+            "company, the document and the period); otherwise the ministry/regulator's press "
+            "note. Another should find established business-press coverage of the figure. "
             "Write plain keyword queries: no quotation marks and no site: operators.")
 GAP_SYS = ("Judge whether the facts found so far answer the research question directly "
            "(right entity, metric and period; a fact marked period=MISMATCH does not count). "
            "If not, propose ONE better plain keyword search query (no quotes, no site:).")
 BRIEF_SYS = ("Write a short research brief answering the question from the facts only. Cite "
-             "facts as [F<id>]. Prefer filings/government sources over press, press over "
-             "others. Use only facts for the entity, metric and period asked; facts marked "
+             "facts as [F<id>]. Prefer the company's own filings, results releases and "
+             "investor presentations (and government sources) over press, press over others. "
+             "For company financials use consolidated figures unless the question asks for "
+             "standalone, and say which basis the figure is. Use only facts for the entity, "
+             "metric and period asked; facts marked "
              "period=MISMATCH are a different year: never report them as the answer. If no "
              "fact matches, set value to null and say what is missing. When a quote is a "
              "table row, read the header to confirm the column year. If sources disagree, say "
@@ -95,6 +99,7 @@ def facts_table(facts: list[Fact], question: str = "") -> str:
         # (a quarter labelled as the year, a balance-sheet total labelled as profit)
         row = (f"[F{f.id}] {f.claim} | value={f.value} {f.unit} | "
                f"period={f.period}{period_flag(f, question)} | "
+               + (f"basis={f.basis} | " if f.basis else "") +
                f"{f.source_type} {domain(f.source_url)} \"{f.source_title[:70]}\" | "
                f"quote: \"{' '.join(f.quote.split())[:160]}\"")
         if f.header:
