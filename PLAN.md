@@ -336,6 +336,18 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Test split once: agent (Opus, partner off) vs Sonnet baseline on the 15 test cases; no tuning after
 - [ ] Delete the legacy pipeline once the agent beats it
 
+## 5c. Insight variants (branch `insight`; test split spent, dev/confirm from unused train)
+The agent trails plain Opus on key insight and recommendation. Variants behind profile flags;
+the default agent is unchanged.
+- [x] Dev/confirm split: train cases after p081 not in test, fixed seed, 15 dev / 10 confirm
+- [x] V1 think then verify: plain Opus first answer, the agent verifies it (`agent-v1`)
+- [x] V2 no playbooks in the prompt, tools unchanged (`agent-v2`)
+- [x] V3 best of 3 plain Opus answers, a selector picks one, then V1's verify (`agent-v3`)
+- [x] V4 "so what?" check before finishing (`agent-v4`)
+- [x] One resumable launcher on dev with the comparison table (`consultant.evals.variants`)
+- [ ] Run agent, plain Opus, V1-V4 on the 15 dev cases (user-run)
+- [ ] Pick the best variant on dev; confirm it once on the 10 confirmation cases
+
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain
 - Use the consultant as a simulated expert persona for product testing

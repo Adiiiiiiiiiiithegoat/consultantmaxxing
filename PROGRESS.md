@@ -1208,3 +1208,38 @@ All 15 held-out test cases, judged by Opus, on `main` (ec4547c). Final.
   per-case table in `eval_results/EVAL_REPORT-test.md` (gitignored: it names the cases).
 - The test split is now spent. Follow-up work (branch `insight`) uses only unused train
   cases, split into a development and a confirmation set.
+
+### 2026-10-19: insight variants built (branch `insight`, offline only)
+The agent trails plain Opus on key insight and recommendation. Four variants, each behind a
+budget-profile flag; the default `agent` profile is unchanged (its tests are unchanged).
+- **Dev/confirm split** (`extract.dev_split`, `python -m consultant.knowledge.extract
+  devsplit`): the 25 train cases after p081 (not used while building the agent, none in the
+  test split), shuffled with a fixed seed (20261019): 15 development, 10 confirmation.
+  Written once to `data/derived/cases/{dev,confirm}/` and `dev_split.json` (gitignored);
+  the command refuses to redraw it.
+- **V1 think then verify** (`agent-v1`, `first_answers: 1`): the plain baseline (same prompt
+  and role as the Opus baseline) answers first through the agent's interviewer; its interview
+  becomes client facts and its answer a FIRST_ANSWER entry in the agent's log; the system
+  prompt tells the agent to treat its claims as hypotheses, gather data, analyse, attach
+  evidence, correct errors and keep the insight and recommendation unless the evidence
+  contradicts them. Write-up, validator and repair unchanged. Design choice: the verify step
+  has its own cap of 4 questions, counted after the first answer (the first answer keeps
+  the baseline's 8), so the judge's transcript can hold up to 12.
+- **V2 no playbooks** (`agent-v2`, `playbooks: false`): same tools and templates.
+- **V3 best of 3 then verify** (`agent-v3`, `first_answers: 3`): three independent first
+  answers (sample 1 may reuse the cache, samples 2-3 are uncached), each with its own
+  interview; a selector call (agent role) picks the most specific, non-obvious insight with
+  an actionable recommendation; the chosen interview is the judge's transcript (the other two
+  count only in tokens); then V1's verify step.
+- **V4 so-what check** (`agent-v4`, `so_what: true`): the first time the agent finishes, one
+  call answers the non-obvious driver, what a senior partner would say is missing, and
+  whether the recommendation is actionable on Monday; that goes into the log and the agent
+  may act on it before finishing again.
+- **Launcher** `consultant/evals/variants.py`: runs agent, plain Opus, V1-V4 on dev in order
+  and prints one comparison table; refuses to start unless the baseline role is Opus. Command
+  in DEFERRED_EVALS.md (last section). Not run.
+
+Tests: `tests/test_agent.py` (V1 seeding, cap, cache reuse and resume; V3 sampling and pick;
+V2 prompt; V4 one check then the revised answer; the table), `tests/test_extract.py` (split
+fixed, disjoint, only unused train cases). Offline suite: 198 passed; ruff clean.
+**Untested live:** all four variants.

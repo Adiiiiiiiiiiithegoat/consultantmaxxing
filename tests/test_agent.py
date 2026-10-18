@@ -270,3 +270,107 @@ def test_web_token_cap_switches_the_rest_of_the_engagement_to_duckduckgo(tmp_pat
     llm2.tracer = llm.tracer
     Agent(llm2, ws2, web=object()).investigate()
     assert FakeRA.backends == ["ddg"]
+
+
+# ---- insight variants (profiles agent-v1..v4) ------------------------------------------
+class VariantLLM(AgentLLM):
+    """AgentLLM plus the plain baseline's turns (one queue across samples), the selector and
+    the so-what check. Records the cache flag of each baseline turn."""
+
+    def __init__(self, turns, base=(), best=1, **kw):
+        super().__init__(turns, **kw)
+        self.base, self.best, self.caches, self.so_what_msgs = list(base), best, [], []
+
+    def structured(self, role, msgs, schema, **kw):
+        name = schema.__name__
+        if name in ("Turn", "Pick", "SoWhat") and self.forbid:
+            raise AssertionError(f"unexpected {name} on resume")
+        if name == "Turn":
+            assert role == "baseline"
+            self.caches.append(kw.get("cache", True))
+            return schema(**self.base.pop(0))
+        if name == "Pick":
+            assert role == "agent" and "ANSWER 3:" in msgs[-1]["content"]
+            return schema(reason="the sharpest insight", best=self.best)
+        if name == "SoWhat":
+            self.so_what_msgs.append(msgs)
+            return schema(driver="butter prices", missing="supplier options",
+                          actionable=False, fix="name the supplier contract")
+        return super().structured(role, msgs, schema)
+
+
+def test_v1_plain_first_answer_then_the_agent_verifies_it(tmp_path, fake_research):
+    base = [{"action": "ask", "content": "How big is the profit decline and the timeline?"},
+            {"action": "final_answer", "content": "Raise prices: profits fell 20%."}]
+    llm = VariantLLM(CASE_TURNS, base=base)
+    ag, ws, iv = case_agent(tmp_path, llm, profile="agent-v1")
+    out = ag.run()
+    st = ws.state
+    assert agent_mod.VERIFY in llm.prompts[0][0]["content"]
+    first = llm.prompts[0][1]["content"]
+    assert "INTERVIEWER [F1]: Profits fell 20%" in first        # the plain interview, as facts
+    assert "FIRST_ANSWER: Raise prices: profits fell 20%." in first
+    assert "Questions left: 4." in first                         # verify's own question cap
+    assert llm.caches == [True, True]                            # V1 may reuse plain's cache
+    assert st.notes["seeded_questions"] == 1 and st.steps_done[0] == "first0"
+    assert len(iv.log) == 2 and len(ws.facts.facts("a1")) == 2   # both phases; F1 not doubled
+    assert out["final"].startswith("Raise cake prices") and "repair" in st.steps_done
+    ag2, _, _ = case_agent(tmp_path, VariantLLM([], forbid_calls=True), profile="agent-v1")
+    assert ag2.run()["draft"].answer.startswith("Raise cake prices")   # resumes, no calls
+
+
+def test_v3_best_of_three_independent_first_answers(tmp_path, fake_research):
+    base = [{"action": "final_answer", "content": f"Answer {k}."} for k in (1, 2, 3)]
+    llm = VariantLLM(CASE_TURNS, base=base, best=2)
+    ag, ws, _ = case_agent(tmp_path, llm, profile="agent-v3")
+    ag.run()
+    assert llm.caches == [True, False, False]                    # samples 2 and 3 are fresh
+    assert "FIRST_ANSWER: Answer 2." in llm.prompts[0][1]["content"]
+    assert "Answer 1." not in llm.prompts[0][1]["content"]
+    assert ws.state.notes["first_answer"] == 1
+    assert "first answer 2 of 3 chosen" in [d.decision for d in ws.state.decisions]
+
+
+def test_v2_drops_the_playbooks_and_keeps_the_tools(tmp_path, fake_research):
+    llm = AgentLLM(CASE_TURNS)
+    ag, _, _ = case_agent(tmp_path, llm, profile="agent-v2")
+    ag.run()
+    system = llm.prompts[0][0]["content"]
+    assert "PLAYBOOKS" not in system and "Playbook: profitability" not in system
+    assert "break_even_units" in system and all(f"'{a}'" in system
+                                                for a in ("ask", "analyse", "research"))
+    assert "Playbook: profitability" in system_prompt("case")    # the default keeps them
+
+
+def test_v4_so_what_check_once_before_finishing(tmp_path, fake_research):
+    turns = [{"action": "finish", "content": "Raise cake prices."},
+             {"action": "finish", "content": "Raise cake prices 10% and sign a butter contract."}]
+    llm = VariantLLM(turns)
+    ag, ws, _ = case_agent(tmp_path, llm, profile="agent-v4")
+    out = ag.run()
+    assert len(llm.so_what_msgs) == 1 and agent_mod.SO_WHAT in llm.so_what_msgs[0][1]["content"]
+    second = llm.prompts[1][1]["content"]
+    assert "DRAFT_ANSWER: Raise cake prices." in second
+    assert "Specific enough to act on Monday: no" in second and "supplier contract" in second
+    assert out["final"] == "Raise cake prices 10% and sign a butter contract."
+    plain = AgentLLM([turns[0]])
+    case_agent(tmp_path, plain, eid="a2")[0].run()               # default: no check
+    assert len(plain.prompts) == 1
+
+
+def test_variants_table_has_one_column_per_run(tmp_path, monkeypatch):
+    import json
+
+    from consultant.evals import baseline, variants
+    from consultant.evals.judge import RUBRIC
+    monkeypatch.setattr(baseline, "RESULTS", tmp_path)
+    for name, score in (("agent-dev", 3), ("opus-dev", 4)):
+        (tmp_path / name).mkdir()
+        for c in ("c1", "c2"):
+            (tmp_path / name / f"{c}.json").write_text(json.dumps(
+                {"scores": dict.fromkeys(RUBRIC, score), "overall": score}))
+    t = variants.table(["agent-dev", "opus-dev", "v1-dev"])
+    assert "| | agent | plain Opus | V1 think+verify |" in t
+    assert "| overall | 3.00 | 4.00 | – |" in t and "| cases | 2 | 2 | 0 |" in t
+    assert all(n in [r for r, _ in variants.RUNS] for n in ("agent-dev", "v4-dev"))
+    assert variants.SPLIT == "dev"                               # never the confirmation set

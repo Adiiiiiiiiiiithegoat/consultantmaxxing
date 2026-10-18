@@ -82,8 +82,11 @@ def run_case(llm: LLM, case: Case, role: str = "baseline", sandbox_dir: Path | N
     return sub
 
 
-def _run_case(llm: LLM, case: Case, role: str) -> Submission:
-    iv = Interviewer(case, llm)
+def _run_case(llm: LLM, case: Case, role: str, iv: Interviewer | None = None,
+              cache: bool = True) -> Submission:
+    """`iv`: run through this interviewer (the agent's first answer, V1/V3); `cache=False`:
+    an independent sample, not the cached run with the same prompt."""
+    iv = iv or Interviewer(case, llm)
     transcript = [{"role": "interviewer", "content": iv.opening()}]
     final = ""
     for i in range(MAX_QUESTIONS + 1):
@@ -93,7 +96,7 @@ def _run_case(llm: LLM, case: Case, role: str) -> Submission:
                 "No questions left: give your final answer now (action=final_answer).")
         msgs = [{"role": "system", "content": BASELINE_SYS},
                 {"role": "user", "content": f"{clip(convo, 4000)}\n\n{note}"}]
-        turn = llm.structured(role, msgs, Turn)
+        turn = llm.structured(role, msgs, Turn, **({} if cache else {"cache": False}))
         if turn.action == "final_answer" or not left:
             final = turn.content
             break

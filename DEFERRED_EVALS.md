@@ -254,3 +254,16 @@ escalate. Cost and time: see the token estimate in PROGRESS.md (Phase 5).
 Partial on 2026-10-13: run 1 reached the partner review (bugs found and fixed); run 2 hit
 the daily quota. Finish it with
 `cd D:/Projects/consultantmaxxing-smoke && CONSULTANT_MODELS_FILE=models.small.yaml uv run consult resume smoke-asianpaints-2`.
+
+## Insight variants on the development set (branch `insight`)
+The current agent, plain Opus and V1-V4 on the 15 development cases (train cases after p081,
+not in the test split, `data/derived/cases/dev_split.json`), judged by Opus. Resumable:
+rerun the same line after any stop; finished cases are skipped. Plain Opus runs before V1
+and V3, so their first sample reuses its cached interview and answer. The 10 confirmation
+cases are not touched.
+```
+cd D:\Projects\consultantmaxxing; git checkout insight; $env:CONSULTANT_MODELS_FILE="models.claude-opus-agent.yaml"; uv run python -m consultant.evals.variants
+```
+Prints one table: each dimension and overall for agent, plain Opus, V1, V2, V3, V4.
+Expected time: roughly 6 test-split runs' worth of calls on 15 cases (agent-like runs about
+an hour each; V3 adds two uncached plain answers per case).

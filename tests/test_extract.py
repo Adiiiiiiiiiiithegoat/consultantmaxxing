@@ -2,7 +2,7 @@
 All content here is synthetic."""
 
 from consultant.knowledge.casebook import RawCase
-from consultant.knowledge.extract import build_case, stratified_split
+from consultant.knowledge.extract import build_case, dev_split, stratified_split
 from consultant.knowledge.schema import CaseAnnotation, TurnLabel
 
 RAW = RawCase(
@@ -61,3 +61,13 @@ def test_split_is_stratified_deterministic_and_disjoint():
     assert {c.case_type for c in test} == set(counts)  # every type represented
     again = stratified_split(cases, n_test=15, seed=1)[1]
     assert [c.id for c in again] == [c.id for c in test]
+
+
+def test_dev_split_uses_only_unused_train_cases_fixed_and_disjoint():
+    train = [f"x-p{n:03d}-case" for n in range(12, 170, 3)]
+    test = {"x-p091-case", "x-p121-case"}
+    dev, confirm = dev_split(train + sorted(test), test, n_dev=15)
+    pool = {i for i in train if int(i[3:6]) > 81}
+    assert set(dev) | set(confirm) == pool and not set(dev) & set(confirm)
+    assert len(dev) == 15 and len(confirm) == len(pool) - 15
+    assert dev_split(train + sorted(test), test, n_dev=15) == (dev, confirm)  # fixed seed

@@ -12,6 +12,15 @@ Then the same agent writes that answer up as a cited draft, an optional partner 
 the better of two drafts (profile `partner: true`), the repair pass removes any number not in
 the evidence it cites, and the deliverables are rendered. Real mode: the same loop with no
 interviewer. Caps come from the budget profile (budgets.yaml: `agent`, `agent-real`).
+
+Variants (profile flags, all off by default; budgets.yaml `agent-v1`..`agent-v4`):
+  first_answers: n  the plain baseline (its prompt and role) answers first through the same
+                    interviewer; with n > 1, n independent answers and a selector picks one.
+                    The agent then verifies that answer (V1: n = 1, V3: n = 3). Its question
+                    cap counts only the questions asked after the first answer.
+  playbooks: false  no playbooks in the system prompt (V2)
+  so_what: true     before finishing, the agent answers three "so what?" questions about its
+                    draft answer and may act on them (V4)
 """
 
 import json
@@ -73,7 +82,20 @@ _EVIDENCE = ("Every client reply with data, research fact, analysis result and e
              "never mix periods silently.")
 
 
-def system_prompt(mode: str) -> str:
+VERIFY = ("The FIRST ANSWER in the conversation was written without tools. Treat each of its "
+          "claims as a hypothesis: get the data it lacks, run analyses to check its numbers, "
+          "attach evidence, and correct what is wrong. Keep its key insight and "
+          "recommendation unless the evidence contradicts them; if it does, say what "
+          "changed and why. Then finish with the verified answer.")
+SO_WHAT = ("Before this answer goes to the client, check it: what is the one non-obvious "
+           "driver of the answer; what would a senior partner say is missing; and is the "
+           "recommendation specific enough for the client to act on it on Monday?")
+PICK = ("Below are several answers to the same client case, each written after its own "
+        "interview with the client. Pick the one with the most specific, non-obvious insight "
+        "and an actionable recommendation.")
+
+
+def system_prompt(mode: str, playbooks_on: bool = True, verify: bool = False) -> str:
     if mode == "case":
         head = "You are a management consultant solving a case interview."
         actions = ["ask", "analyse", "research", "finish"]
@@ -87,9 +109,12 @@ def system_prompt(mode: str) -> str:
     return (f"{head} Each turn is one of {len(actions)} actions. "
             + " ".join(_ACTIONS[a] for a in actions) + tail + f" {_EVIDENCE} You have a "
             "limited number of " + ("questions, " if mode == "case" else "")
-            + "analyses and research questions.\n\n" + TEMPLATES_DOC
-            + "\n\nPLAYBOOKS (the firm's methods):\n\n"
-            + "\n\n".join(playbooks.load(f.stem) for f in sorted(playbooks.SKILLS.glob("*.md"))))
+            + "analyses and research questions." + (f" {VERIFY}" if verify else "")
+            + "\n\n" + TEMPLATES_DOC
+            + ("\n\nPLAYBOOKS (the firm's methods):\n\n"
+               + "\n\n".join(playbooks.load(f.stem)
+                             for f in sorted(playbooks.SKILLS.glob("*.md")))
+               if playbooks_on else ""))
 
 
 class NewAssumption(BaseModel):
@@ -106,6 +131,19 @@ class AgentTurn(BaseModel):
                                              "estimates the script uses (become S#)")
     formulas: list[FormulaRow] = Field(default_factory=list, description="analyse only: "
                                        "each derived figure as a formula over F#/S#")
+
+
+class SoWhat(BaseModel):
+    driver: str = Field(description="the one non-obvious driver of the answer")
+    missing: str = Field(description="what a senior partner would say is missing")
+    actionable: bool = Field(description="specific enough for the client to act on Monday?")
+    fix: str = Field(description="what to do before finishing: an action to take, or how to "
+                                 "sharpen the answer")
+
+
+class Pick(BaseModel):
+    reason: str
+    best: int = Field(description="number of the chosen answer, from 1")
 
 
 WRITE_UP = ("Write the final answer above up as the client deliverable. Keep its "
@@ -145,8 +183,8 @@ class Agent:
         return sum(e["role"] == role for e in self.log)
 
     def _left(self) -> dict[str, int]:
-        return {"ask": (self.prof["max_questions"] - self._count("candidate")
-                        if self.mode == "case" else 0),
+        asked = self._count("candidate") - self.ws.state.notes.get("seeded_questions", 0)
+        return {"ask": self.prof["max_questions"] - asked if self.mode == "case" else 0,
                 "analyse": self.prof["max_analyses"] - self._count("analysis"),
                 "research": (self.prof["max_research"] - self._count("research")
                              if self.web is not None else 0)}
@@ -245,15 +283,66 @@ class Agent:
             self.ws.state.open_questions.append(question)
         self._add("findings", "\n".join(lines), ids)
 
+    def _first_answer(self) -> None:
+        """`first_answers` (V1/V3): plain first answer(s); the chosen one's interview and
+        answer open the agent's log. Each sample is a step, so a resumed run skips it."""
+        from consultant.evals.baseline import _run_case
+        from consultant.evals.simulator import Interviewer
+        n, ws, st = self.prof.get("first_answers", 0), self.ws, self.ws.state
+        if not n or self.mode != "case" or "first_answer" in st.notes:
+            return
+
+        def sample(k: int) -> dict:  # sample 0 may reuse the plain baseline's cached run
+            iv = Interviewer(self.iv.case, self.llm)
+            sub = _run_case(self.llm, self.iv.case, "baseline", iv=iv, cache=k == 0)
+            return {"answer": sub.final_answer, "log": iv.log}
+        samples = [ws.step(f"first{k}", lambda k=k: sample(k)) for k in range(n)]
+        k = ws.step("pick", lambda: self._pick([s["answer"] for s in samples])) if n > 1 else 0
+        chosen = samples[k]
+        for e in chosen["log"]:  # one save at the end: a killed run can't seed twice
+            self.log += [{"role": "candidate", "content": e["question"], "ids": []},
+                         {"role": "interviewer", "content": e["reply"],
+                          "ids": self._client_fact(e["reply"])}]
+        self.log.append({"role": "first_answer", "content": chosen["answer"], "ids": []})
+        self.iv.log = list(chosen["log"])
+        self.iv.revealed = {i for e in chosen["log"] for i in e["item_ids"]}
+        st.notes.update(first_answer=k, seeded_questions=len(chosen["log"]),
+                        interview_log=self.iv.log)
+        ws.save()
+
+    def _pick(self, answers: list[str]) -> int:
+        listed = "\n\n".join(f"ANSWER {i}:\n{a}" for i, a in enumerate(answers, 1))
+        p = self.llm.structured(self.role, [
+            {"role": "system", "content": PICK},
+            {"role": "user", "content": f"CASE: {self.ws.state.problem_statement}\n\n{listed}"}],
+            Pick)
+        self.ws.decide("agent", f"first answer {p.best} of {len(answers)} chosen", p.reason)
+        return min(max(p.best, 1), len(answers)) - 1
+
+    def _so_what(self, system: str, answer: str) -> None:
+        """V4: the agent checks its draft answer once before finishing; it can still act."""
+        msgs = [{"role": "system", "content": system},
+                {"role": "user", "content": f"{clip(self._convo(), 12000)}\n\nYOUR DRAFT "
+                                            f"FINAL ANSWER:\n{answer}\n\n{SO_WHAT}"}]
+        c = self.llm.structured(self.role, msgs, SoWhat)
+        self._add("draft_answer", answer)
+        self._add("so_what", f"Non-obvious driver: {c.driver}\nWhat a senior partner would "
+                             f"say is missing: {c.missing}\nSpecific enough to act on Monday: "
+                             f"{'yes' if c.actionable else 'no'}\nBefore finishing: {c.fix}\n"
+                             "Use any actions left to close the gap, then finish with the "
+                             "revised answer.")
+
     def investigate(self) -> str:
         """Run the loop; returns the agent's final answer in prose ('' if the budget ran out)."""
         st = self.ws.state
         if "agent_final" in st.notes:
             return st.notes["agent_final"]
-        system = system_prompt(self.mode)
+        system = system_prompt(self.mode, self.prof.get("playbooks", True),
+                               verify=bool(self.prof.get("first_answers")))
         final = ""
         with self.llm.scoped(self.loop_budget):
             try:
+                self._first_answer()
                 while True:
                     left = self._left()
                     msgs = [{"role": "system", "content": system},
@@ -261,6 +350,9 @@ class Agent:
                                                         f"{self._note(left)}"}]
                     turn = self.llm.structured(self.role, msgs, AgentTurn)
                     if turn.action == "finish" or not any(left.values()):
+                        if self.prof.get("so_what") and not self._count("so_what"):
+                            self._so_what(system, turn.content)
+                            continue
                         final = turn.content  # out of actions: whatever it says is the answer
                         break
                     if not left.get(turn.action):

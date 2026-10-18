@@ -33,6 +33,20 @@ profiles:
   agent-partner:           # the agent with partner review: one review, one revision, the
     <<: *agent             # better-reviewed draft ships
     partner: true
+  agent-v1:                # think then verify: a plain first answer (baseline prompt and
+    <<: *agent             # role), then the agent verifies it; max_questions counts only
+    first_answers: 1       # the questions asked after the first answer
+    max_questions: 4
+  agent-v2:                # the agent without the playbooks in its prompt
+    <<: *agent
+    playbooks: false
+  agent-v3:                # best of 3 then verify: 3 independent first answers, a selector
+    <<: *agent             # picks one, then V1's verify step
+    first_answers: 3
+    max_questions: 4
+  agent-v4:                # the agent plus a "so what?" check before it finishes
+    <<: *agent
+    so_what: true
   agent-real:              # real mode (`consult new`): no interviewer, research everything
     <<: *agent
     research_backend: claude  # ddg | claude: Claude's own WebSearch/WebFetch (role

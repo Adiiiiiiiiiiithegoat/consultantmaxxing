@@ -1,11 +1,12 @@
 """LLM-extract raw cases into `Case` JSON and industry reports into tagged chunks.
 
 Resumable: existing outputs are skipped. Writes only under data/derived/ (gitignored).
-Usage: uv run python -m consultant.knowledge.extract [cases|reports|split|all]
+Usage: uv run python -m consultant.knowledge.extract [cases|reports|split|all|devsplit]
 """
 
 import json
 import random
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -26,6 +27,8 @@ DERIVED = ROOT / "data/derived"
 CASES = DERIVED / "cases"
 CHUNKS = DERIVED / "industry_chunks.jsonl"
 SEED, N_TEST = 20241013, 15
+USED_UP_TO = 81  # train cases up to p081 were run while building the agent (train 18)
+DEV_SEED, N_DEV = 20261019, 15
 
 CASE_SYS = (
     "You annotate a consulting case-interview transcript. Turns are numbered and labelled "
@@ -160,8 +163,37 @@ def write_split() -> None:
           Counter(c.difficulty for c in test))
 
 
+def dev_split(train_ids, test_ids, seed: int = DEV_SEED, n_dev: int = N_DEV):
+    """The unused train cases (after p081, not in the test split), shuffled with a fixed
+    seed: the first n_dev are the development set, the rest the confirmation set."""
+    pool = sorted(i for i in train_ids
+                  if int(re.search(r"-p(\d+)", i)[1]) > USED_UP_TO and i not in test_ids)
+    random.Random(seed).shuffle(pool)
+    return pool[:n_dev], pool[n_dev:]
+
+
+def write_dev_split() -> None:
+    """data/derived/cases/{dev,confirm}/ and dev_split.json. Written once; kept if present."""
+    if (CASES / "dev_split.json").exists():
+        raise SystemExit("dev_split.json exists: the split is fixed, not redrawn")
+    train = {c.id: c for c in load_cases("train")}
+    dev, confirm = dev_split(train, {c.id for c in load_cases("test")})
+    for name, ids in (("dev", dev), ("confirm", confirm)):
+        d = CASES / name
+        d.mkdir(parents=True, exist_ok=True)
+        for i in ids:
+            (d / f"{i}.json").write_text(train[i].model_dump_json(indent=1), encoding="utf-8")
+    (CASES / "dev_split.json").write_text(json.dumps(
+        {"seed": DEV_SEED, "after": f"p{USED_UP_TO:03d}", "dev": dev, "confirm": confirm},
+        indent=1))
+    print("dev", len(dev), "confirm", len(confirm))
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if what == "devsplit":
+        write_dev_split()
+        sys.exit()
     raws, reports = segment()
     llm = LLM(tracer=Tracer(run_id=f"extract-{what}"))
     if what in ("cases", "all"):
