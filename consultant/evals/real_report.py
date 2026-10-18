@@ -9,9 +9,17 @@ import re
 from collections import Counter
 
 from consultant.config import ROOT
+from consultant.research.credibility import classify
 from consultant.research.fact_store import FactStore
 
-PRIMARY = {"filing", "government"}  # company documents, exchange filings, regulators
+KINDS = ("company/filing", "press", "aggregator", "other")
+
+
+def kind(url: str) -> str:
+    """Re-classified from the URL, so earlier runs are counted with the current domain lists."""
+    t = classify(url)
+    return ("company/filing" if t in ("filing", "government") else
+            t if t in ("press", "aggregator") else "other")
 
 
 def summary(name: str, root=ROOT / "engagements") -> dict:
@@ -23,20 +31,16 @@ def summary(name: str, root=ROOT / "engagements") -> dict:
     cited = set(re.findall(r"\bF(\d+)\b", story.read_text(encoding="utf-8"))) \
         if story.exists() else set()
     val = d / "deliverables" / "validation.json"
-    kinds = Counter("company/filing" if f.source_type in PRIMARY else
-                    "press" if f.source_type == "press" else "other" for f in facts)
-    used = [f for f in facts if str(f.id) in cited]
+    kinds = Counter(kind(f.source_url) for f in facts)
+    used = Counter(kind(f.source_url) for f in facts if str(f.id) in cited)
     return {
-        "facts": len(facts),
-        "company/filing": kinds["company/filing"], "press": kinds["press"],
-        "other": kinds["other"],
+        "facts": len(facts), **{k: kinds[k] for k in KINDS},
         "verified": sum(bool(f.verified) for f in facts),
         "consolidated": sum(f.basis == "consolidated" for f in facts),
         "standalone": sum(f.basis == "standalone" for f in facts),
         "period unknown": sum(f.period in ("", "unknown") for f in facts),
-        "cited in deliverable": len(used),
-        "cited from company/filing": sum(f.source_type in PRIMARY for f in used),
-        "cited from press": sum(f.source_type == "press" for f in used),
+        "cited in deliverable": sum(used.values()),
+        **{f"cited from {k}": used[k] for k in KINDS},
         "removed as unverified": len(ws["notes"].get("unverified_removed") or []),
         "validation passed": json.loads(val.read_text(encoding="utf-8")).get("passed")
         if val.exists() else None,

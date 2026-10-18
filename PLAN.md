@@ -327,8 +327,14 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Gate: partner on vs off on the 6 new train cases: off 3.56, on 3.44; partner stays off, behind its flag
 - [x] Validator: a day of the month is not a figure; a period named in the previous sentence carries over
 - [x] Research backend on Claude's own WebSearch/WebFetch (`research_backend: claude`, default in real mode); DuckDuckGo fallback
-- [ ] Rerun both real-mode cases as `real-smoke-asianpaints-v2` and `real-smoke-eternal-v3`; compare sourcing with `evals.real_report`
-- [ ] Delete the legacy pipeline once the agent beats it; then the test split once
+- [x] Rerun both real-mode cases as `real-smoke-asianpaints-v2` and `real-smoke-eternal-v3`; compare sourcing with `evals.real_report`
+- [x] Fix: Indian press and aggregator domains classified; report buckets company/filing, press, aggregator, other
+- [x] Fix: prompts try the IR page, the BSE/NSE results filing and the shareholders' letter PDF
+- [x] Fix: a formula's typed-in input is rewritten to reference that input before validation
+- [x] Per-engagement web token cap (`max_web_tokens`, 400K), then DuckDuckGo for the rest, logged
+- [x] Merge `single-agent` into main
+- [ ] Test split once: agent (Opus, partner off) vs Sonnet baseline on the 15 test cases; no tuning after
+- [ ] Delete the legacy pipeline once the agent beats it
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

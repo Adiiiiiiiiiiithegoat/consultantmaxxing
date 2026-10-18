@@ -191,18 +191,25 @@ class Workspace:
         return vals
 
     def check_formulas(self, rec: AnalysisRecord) -> list[str]:
-        """Each formula, evaluated over the inputs, must equal the sandbox RESULT value."""
+        """Each formula, evaluated over the inputs, must equal the sandbox RESULT value.
+        A number typed in that equals an input is first rewritten to reference that input,
+        so the spreadsheet stays live."""
         from consultant.research.estimate import safe_eval
         names, issues = self.input_values(), []
         inputs = dict(names)
+
+        def live(m: re.Match) -> str:
+            # ponytail: first input with that value wins; a constant that happens to equal
+            # an input (12 months vs F7 = 12) is referenced too, same number either way
+            x = float(m.group())
+            if x in (0, 1, 10, 100, 1000):
+                return m.group()
+            return next((k for k, v in inputs.items() if abs(v - x) <= 1e-9 * max(1, abs(x))),
+                        m.group())
+
         for row in rec.formulas:
-            for lit in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])", row["expression"]):
-                x = float(lit)
-                hits = [k for k, v in inputs.items()
-                        if x not in (0, 1, 10, 100, 1000) and abs(v - x) <= 1e-9 * max(1, abs(x))]
-                if hits:  # typed-in input: the spreadsheet wouldn't be live
-                    issues.append(f"{row['name']}: hard-codes {lit}; reference {hits[0]} "
-                                  "instead so the model stays live")
+            row["expression"] = re.sub(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])", live,
+                                       row["expression"])
             try:
                 v = safe_eval(row["expression"], names)
             except (ValueError, KeyError, ZeroDivisionError, SyntaxError) as e:

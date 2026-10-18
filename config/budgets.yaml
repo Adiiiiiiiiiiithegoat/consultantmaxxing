@@ -37,6 +37,7 @@ profiles:
     <<: *agent
     research_backend: claude  # ddg | claude: Claude's own WebSearch/WebFetch (role
                               # web_researcher, claude_cli only); DuckDuckGo when it fails
+    max_web_tokens: 400000    # Claude web calls per engagement; DuckDuckGo once reached
     max_searches: 40
     max_pages: 80
     max_analyses: 6

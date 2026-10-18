@@ -1144,3 +1144,41 @@ limit, non-claude provider refused, our-copy checks, anchoring, dates, filing so
 fallbacks, config, both validator fixes, report). Offline suite: 189 passed.
 **Untested live:** the backend on Sonnet over a whole engagement; the reruns
 (`real-smoke-asianpaints-v2`, `real-smoke-eternal-v3`) are in DEFERRED_EVALS.md.
+
+### 2026-10-18: real-mode reruns read; four fixes (branch `single-agent`, offline only)
+Reruns `real-smoke-asianpaints-v2` and `real-smoke-eternal-v3` (user-run): the Claude backend
+ran with no fallbacks; consolidated / standalone labels now appear (10 / 3 on Asian Paints);
+4 Asian Paints facts came from the company's own site. Issues and fixes:
+1. **Source classes.** Indian business/startup press (inc42, medianama, entrackr,
+   businesstoday, cnbctv18, yourstory, ...) and broker/quote sites (finance.yahoo, upstox,
+   stockgro, groww, rupeezy, quartr, ...) were unknown domains, so 'trade', and the report
+   counted them as 'other' (press = 0). Added to `credibility.PRESS` / `AGGREGATORS` (this
+   also ranks them correctly during research). `real_report` now buckets company/filing,
+   press, aggregator, other, re-classified from each fact's URL so earlier runs are counted
+   with the current lists. Re-read: asianpaints-v2 has 4 company/filing, 1 press, 12
+   aggregator, 6 other; eternal-v3 0 / 13 / 1 / 1.
+2. **Primary sources for Indian listed companies** (cheap version, prompts only): the Claude
+   web prompt says try the IR page, then the BSE/NSE results filing for the results date,
+   then a search for the shareholders' letter / results PDF by name and quarter (often on a
+   separate CDN domain); the DuckDuckGo plan prompt names the BSE/NSE filing and the letter
+   PDF. No per-company URLs. Untested live.
+3. **Hard-coded inputs in formulas are rewritten, not failed.** `Workspace.check_formulas`
+   replaces a typed-in number equal to an input with that input's id (first match; 0, 1,
+   10, 100, 1000 left alone) before evaluating. This is what failed asianpaints-v2's
+   validation (4 formulas typing S4 / S5). Two tests changed with the requested behaviour,
+   not weakened: the hard-code test now asserts the rewrite (`22.0 - 19.0` -> `F2 - F1`, no
+   issues); the validation-report test, whose `22 - 19` is now rewritten and passes, uses a
+   formula that disagrees with the sandbox so it still checks that formula issues fail the
+   report.
+4. **Per-engagement web token cap** (`max_web_tokens`, default 400K, in `agent-real` too):
+   the agent keeps the engagement's Claude web tokens in `notes.web_tokens` (survives
+   resume); once at the cap, every later research question goes to DuckDuckGo, with one
+   decision and one `web_cap_reached` trace event. Checked before each question, so the
+   question that crosses the cap finishes on Claude.
+
+Tests: `test_indian_news_and_aggregator_sites_are_classified`,
+`test_web_prompts_name_the_indian_primary_sources` (test_claude_research.py),
+`test_web_token_cap_switches_the_rest_of_the_engagement_to_duckduckgo` (test_agent.py), the
+two formula tests (test_deliverables.py). Offline suite: 192 passed; ruff clean.
+**Next:** merge into main, then the test split once (DEFERRED_EVALS.md, "Final: test split").
+Nothing is tuned after it runs.

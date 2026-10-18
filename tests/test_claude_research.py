@@ -244,3 +244,30 @@ def test_real_report_counts_sources_basis_and_removed_figures(tmp_path):
     assert (s["facts"], s["company/filing"], s["press"], s["other"]) == (3, 1, 1, 1)
     assert (s["consolidated"], s["cited from company/filing"], s["cited from press"]) == (1, 1, 1)
     assert s["removed as unverified"] == 1 and s["validation passed"] is None
+
+
+def test_indian_news_and_aggregator_sites_are_classified():
+    # real-smoke reruns, 2026-10-18: these counted as 'other' and the report showed press = 0
+    from consultant.evals.real_report import kind
+    for url in ("https://inc42.com/buzz/blinkit-dark-stores/", "https://www.medianama.com/x",
+                "https://entrackr.com/2025/05/zomato-q4/", "https://www.businesstoday.in/m/x",
+                "https://www.cnbctv18.com/business/x.htm", "https://yourstory.com/2025/x"):
+        assert (classify(url), kind(url)) == ("press", "press"), url
+    for url in ("https://finance.yahoo.com/quote/ZOMATO.NS/", "https://upstox.com/news/x",
+                "https://stockgro.club/blogs/x", "https://groww.in/stocks/x",
+                "https://www.screener.in/company/ASIANPAINT/"):
+        assert (classify(url), kind(url)) == ("aggregator", "aggregator"), url
+    for url in ("https://www.bseindia.com/xml-data/corpfiling/AttachLive/x.pdf",
+                "https://www.asianpaints.com/investors/annual-report.pdf", "https://sebi.gov.in/x"):
+        assert kind(url) == "company/filing", url
+    for url in ("https://blog.example.org/x", "https://mckinsey.com/x", "https://acme.example/"):
+        assert kind(url) == "other", url
+    assert classify("https://notinc42.com/x") == "trade"  # suffix match, not substring
+
+
+def test_web_prompts_name_the_indian_primary_sources():
+    from consultant.agents.research_associate import PLAN_SYS
+    from consultant.research.claude_web import WEB_SYS
+    for s in ("investor-relations page", "bseindia.com", "nseindia.com", "shareholders' letter"):
+        assert s in WEB_SYS
+    assert "BSE/NSE" in PLAN_SYS

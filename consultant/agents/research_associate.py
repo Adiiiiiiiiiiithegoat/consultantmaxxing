@@ -64,8 +64,9 @@ PLAN_SYS = ("You are a research associate at a strategy consultancy. Write web s
             "statistics, established business press) for the question. One query should find "
             "the primary source: for a company's financials, the company's own results press "
             "release, investor presentation, shareholder letter or annual report (name the "
-            "company, the document and the period); otherwise the ministry/regulator's press "
-            "note. Another should find established business-press coverage of the figure. "
+            "company, the document and the period; for a company listed in India, its BSE/NSE "
+            "results filing or shareholders' letter PDF); otherwise the ministry/regulator's "
+            "press note.Another should find established business-press coverage of the figure. "
             "Write plain keyword queries: no quotation marks and no site: operators.")
 GAP_SYS = ("Judge whether the facts found so far answer the research question directly "
            "(right entity, metric and period; a fact marked period=MISMATCH does not count). "

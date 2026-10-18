@@ -152,19 +152,19 @@ def test_enumeration_only_skips_counting_sequences():
     assert unsupported_numbers("FY24 margin was 23", [9.0]) == ["23"]  # data still checked
 
 
-def test_formula_that_hardcodes_an_input_is_rejected(tmp_path):
+def test_formula_that_hardcodes_an_input_is_rewritten_to_reference_it(tmp_path):
     ws = workspace(tmp_path)
-    rec = ws.run_analysis("typed", "x", "RESULT = {'gap': 3, 'pct': 15.79}",
+    rec = ws.run_analysis("typed", "x", "RESULT = {'gap': 3, 'pct': 3 / 19 * 100}",
                           formulas=[{"name": "gap", "expression": "22.0 - 19.0"},
-                                    {"name": "pct", "expression": "gap / F1 * 100"}])
-    assert any("hard-codes 22.0; reference F2" in i for i in rec.formula_issues)
-    assert not any(i.startswith("pct: hard-codes") for i in rec.formula_issues)  # 100 is fine
+                                    {"name": "pct", "expression": "gap / 19 * 100"}])
+    assert [r["expression"] for r in rec.formulas] == ["F2 - F1", "gap / F1 * 100"]  # 100 kept
+    assert rec.formula_issues == []
 
 
-def test_validation_report_fails_on_non_live_formulas(tmp_path):
+def test_validation_report_fails_on_formula_issues(tmp_path):
     ws = workspace(tmp_path)
     ws.run_analysis("typed", "x", "RESULT = {'gap': 3}",
-                    formulas=[{"name": "gap", "expression": "22 - 19"}])
+                    formulas=[{"name": "gap", "expression": "F2 - 18"}])  # 4, sandbox gave 3
     render(ws, good_draft())
     report = json.loads((ws.dir / "deliverables/validation.json").read_text())
     assert not report["passed"] and report["formula_issues"]

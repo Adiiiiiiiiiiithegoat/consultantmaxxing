@@ -36,7 +36,8 @@ from consultant.workspace import Workspace
 
 LOOP_SHARE = 0.7          # of max_tokens; the write-up gets the rest plus what the loop leaves
 RESEARCH_CAPS = {"searches": 3, "pages": 6, "tokens": 30000}  # per research action
-DEFAULTS = {"max_questions": 8, "max_analyses": 4, "max_research": 3}  # C's caps
+DEFAULTS = {"max_questions": 8, "max_analyses": 4, "max_research": 3,  # C's caps
+            "max_web_tokens": 400_000}  # per engagement, then DuckDuckGo for the rest
 
 _ACTIONS = {
     "ask": ("'ask': say something to the interviewer, i.e. one question to clarify the problem "
@@ -209,14 +210,25 @@ class Agent:
         self._add("result", out, [rec.id] if rec.ok and rec.result else [])
 
     def _research(self, question: str) -> None:
-        eid = self.ws.state.engagement_id
+        st = self.ws.state
+        eid = st.engagement_id
         self._add("research", question)
+        backend = self.prof.get("research_backend", "ddg")
+        web_used, web_cap = st.notes.get("web_tokens", 0), self.prof["max_web_tokens"]
+        if backend == "claude" and web_used >= web_cap:  # the rest of the engagement: ddg
+            if not st.notes.get("web_cap_hit"):
+                st.notes["web_cap_hit"] = True
+                self.ws.decide("system", "web token cap reached: DuckDuckGo from here",
+                               f"{web_used} >= {web_cap} web tokens")
+                if self.llm.tracer:
+                    self.llm.tracer.log("web_cap_reached", web_tokens=web_used, cap=web_cap)
+            backend = "ddg"
         # case mode: no model-guessed estimate when the web finds nothing (the judge reads
         # them as unsourced figures); the agent registers its own estimates via analyse
         ra = ResearchAssociate(self.llm, self.web, self.ws.facts, eid, caps=RESEARCH_CAPS,
-                               allow_estimate=self.mode != "case",
-                               backend=self.prof.get("research_backend", "ddg"))
-        res = ra.research(question, context=f"CLIENT PROBLEM: {self.ws.state.problem_statement}")
+                               allow_estimate=self.mode != "case", backend=backend)
+        res = ra.research(question, context=f"CLIENT PROBLEM: {st.problem_statement}")
+        st.notes["web_tokens"] = web_used + res.spent.get("web_tokens", 0)  # kept on resume
         for kind in ("tokens", "calls", "searches", "pages"):
             self.loop_budget.charge(kind, res.spent.get(kind, 0))
         b = res.brief

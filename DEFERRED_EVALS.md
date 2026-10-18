@@ -219,6 +219,19 @@ Gate ran offline (validator, live formulas, action titles). Deferred live check:
 |---|---|---|---|
 | 6.1 | Deliverables from real engagements validate | after 5.1/5.3: inspect `engagements/<name>/*/deliverables/validation.json` | `passed: true` for every engagement; any flags reviewed by hand |
 
+## Final: test split (once; nothing is tuned after it)
+The agent (Opus, `agent` profile: partner off, case mode) and the plain Sonnet baseline on
+all 15 held-out test cases, judged by Opus (`models.claude.yaml`), on `main`. Fresh run
+names (`eval_results/baseline` is an empty test-split stub from 2026-10-13, 0 cases scored).
+The report goes under the gitignored `eval_results/` because its per-case table names the
+cases. Resumable: rerun the same line after any stop; finished cases are skipped.
+```
+cd D:\Projects\consultantmaxxing; git checkout main; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split test --name agent-test --profile agent; uv run consult eval baseline --split test --name baseline-test; uv run python -m consultant.evals.report --system agent-test --baseline baseline-test --out eval_results\EVAL_REPORT-test.md; Get-Content eval_results\EVAL_REPORT-test.md
+```
+Pass (Phase 7 gate): the agent beats the baseline on the aggregate judge score and on at
+least 6 of 9 dimensions. Expected time on Pro: about 1-1.5 h (train 18 took ~27 min of Opus
+calls with half of them cached; the test cases are uncached).
+
 ## 6. Phase 7: full evaluation (run last, in this order)
 | # | Step | Command | Notes |
 |---|---|---|---|

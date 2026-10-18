@@ -21,9 +21,19 @@ PRESS = ("reuters.com", "bloomberg.com", "ft.com", "wsj.com", "economist.com",
          "economictimes.indiatimes.com", "livemint.com", "business-standard.com",
          "thehindubusinessline.com", "financialexpress.com", "moneycontrol.com", "cnbc.com",
          "thehindu.com", "indianexpress.com", "hindustantimes.com", "timesofindia.indiatimes.com",
-         "forbes.com", "fortune.com", "nytimes.com", "bbc.com", "bbc.co.uk")
+         "forbes.com", "fortune.com", "nytimes.com", "bbc.com", "bbc.co.uk",
+         "businesstoday.in", "inc42.com", "medianama.com", "entrackr.com", "yourstory.com",
+         "the-ken.com", "themorningcontext.com", "cnbctv18.com", "ndtvprofit.com", "ndtv.com",
+         "zeebiz.com", "news18.com", "outlookbusiness.com", "businessinsider.in",
+         "businessinsider.com", "techcrunch.com", "theprint.in",
+         "deccanherald.com", "businessworld.in", "fortuneindia.com")
 AGGREGATORS = ("stockanalysis.com", "macrotrends.net", "screener.in", "tickertape.in",
-               "marketscreener.com", "companiesmarketcap.com", "wikipedia.org", "trendlyne.com")
+               "marketscreener.com", "companiesmarketcap.com", "wikipedia.org", "trendlyne.com",
+               "finance.yahoo.com", "upstox.com", "stockgro.club", "groww.in", "zerodha.com",
+               "angelone.in", "5paisa.com", "investing.com", "marketsmojo.com", "tradingview.com",
+               "simplywall.st", "smallcase.com", "equitymaster.com", "valueresearchonline.com",
+               "indmoney.com", "dhan.co", "motilaloswal.com", "icicidirect.com",
+               "kotaksecurities.com", "rupeezy.in", "quartr.com", "inve.money", "signalz.pro")
 BLOGS = ("medium.com", "quora.com", "reddit.com", "blogspot.", "wordpress.", "substack.com",
          "linkedin.com", "facebook.com", "x.com", "twitter.com", "youtube.com", "scribd.com",
          "slideshare.net")

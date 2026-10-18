@@ -63,10 +63,13 @@ class AgentLLM(ScriptedLLM):
 class FakeRA:
     """Stores what a research associate stores: each fact with its URL and verbatim quote."""
     questions: list[str] = []
+    backends: list[str] = []
+    web_tokens = 0  # what each research question spends on Claude's web calls
 
     def __init__(self, llm, web, store, eid, caps=None, **k):
         self.store, self.eid = store, eid
         FakeRA.allow_estimate = k.get("allow_estimate", True)
+        FakeRA.backends.append(k.get("backend", "ddg"))
 
     def research(self, question, hypothesis_id=None, context=""):
         FakeRA.questions.append(question)
@@ -77,12 +80,13 @@ class FakeRA:
         f.id = self.store.add(f)
         brief = Brief(answer=f"About 1,400 [F{f.id}].", value=1400, unit="bakeries",
                       period="2025", fact_ids=[f.id], confidence="medium", gaps="")
-        return ResearchResult(question, brief, [f], [], spent={"tokens": 100, "searches": 2})
+        return ResearchResult(question, brief, [f], [], spent={"tokens": 100, "searches": 2,
+                                                              "web_tokens": FakeRA.web_tokens})
 
 
 @pytest.fixture
 def fake_research(monkeypatch):
-    FakeRA.questions = []
+    FakeRA.questions, FakeRA.backends, FakeRA.web_tokens = [], [], 0
     verified = []
     monkeypatch.setattr(agent_mod, "ResearchAssociate", FakeRA)
     monkeypatch.setattr(agent_mod, "verify_facts",
@@ -240,3 +244,29 @@ def test_eval_runner_runs_the_agent_by_default(tmp_path):
     assert [t["role"] for t in sub["transcript"]] == ["interviewer", "candidate", "interviewer"]
     assert sub["questions_asked"] == 1 and "S1" not in sub["final_answer"]
     assert all(row["scores"][k] == 4 for k in PROCESS + OUTCOME)
+
+
+def test_web_token_cap_switches_the_rest_of_the_engagement_to_duckduckgo(tmp_path,
+                                                                           fake_research):
+    from consultant.tracing import Tracer
+    FakeRA.web_tokens = 250_000  # agent-real's cap is 400K: the third question goes to ddg
+    turns = [{"action": "research", "content": f"Question {i}?"} for i in range(4)]
+    llm = AgentLLM(turns + [{"action": "finish", "content": "Enter Pune."}])
+    llm.tracer = Tracer(root=tmp_path / "traces")
+    ws = Workspace.create("w1", root=tmp_path, mode="real", profile="agent-real",
+                          problem_statement="Should a bakery chain enter Pune?")
+    Agent(llm, ws, web=object()).investigate()
+    assert FakeRA.backends == ["claude", "claude", "ddg", "ddg"]
+    assert ws.state.notes["web_tokens"] == 1_000_000 and ws.state.notes["web_cap_hit"]
+    assert [d.decision for d in ws.state.decisions].count(
+        "web token cap reached: DuckDuckGo from here") == 1          # logged once
+    assert [e["cap"] for e in llm.tracer.events("web_cap_reached")] == [400_000]
+    # the count is kept in the workspace, so a resumed engagement stays on ddg
+    FakeRA.backends = []
+    ws2 = Workspace.open("w1", root=tmp_path)
+    ws2.state.notes.pop("agent_final")
+    llm2 = AgentLLM([{"action": "research", "content": "Question 5?"},
+                     {"action": "finish", "content": "Enter Pune."}])
+    llm2.tracer = llm.tracer
+    Agent(llm2, ws2, web=object()).investigate()
+    assert FakeRA.backends == ["ddg"]
