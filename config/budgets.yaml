@@ -35,6 +35,8 @@ profiles:
     partner: true
   agent-real:              # real mode (`consult new`): no interviewer, research everything
     <<: *agent
+    research_backend: claude  # ddg | claude: Claude's own WebSearch/WebFetch (role
+                              # web_researcher, claude_cli only); DuckDuckGo when it fails
     max_searches: 40
     max_pages: 80
     max_analyses: 6

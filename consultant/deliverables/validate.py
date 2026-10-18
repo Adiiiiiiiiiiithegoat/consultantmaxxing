@@ -13,6 +13,11 @@ _NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?![\w])")
 _REFS = re.compile(r"\b[FAS]\d+\b")
 # fiscal-year labels (FY24, FY'24, FY2023-24, FY22‑23) name a period; they aren't data
 _FY = re.compile(r"\bFY\s*['’]?\d{2,4}(?:\s*[-–—‑‐/]\s*\d{2,4})?\b", re.I)
+# the day in a date ("March 31, 2025", "31st March", "Mar 31") is not data either; month
+# names must be capitalised so the verb "may" isn't one
+_MON = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
+_DATE = re.compile(rf"\b{_MON}\s+\d{{1,2}}(?:st|nd|rd|th)?\b(?![.,]\d)"
+                   rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MON}(?![a-z])")
 GENERIC_TITLES = {"overview", "introduction", "background", "summary", "analysis",
                   "recommendation", "recommendations", "next steps", "agenda", "appendix"}
 
@@ -61,8 +66,13 @@ def _strip_enumeration(text: str) -> str:
     return "".join(out) + text[last:]
 
 
+def _not_data(text: str) -> str:
+    """Evidence ids, fiscal-year labels and dates out: the numbers left are claims."""
+    return _DATE.sub(" ", _FY.sub(" ", _REFS.sub(" ", text)))
+
+
 def unsupported_numbers(text: str, pool: list[float]) -> list[str]:
-    text = _strip_enumeration(_FY.sub(" ", _REFS.sub(" ", text)))
+    text = _strip_enumeration(_not_data(text))
     out = []
     for m in _NUM.finditer(text):
         s = m.group(1)
@@ -108,25 +118,30 @@ def period_mismatches(ws, segments: list[str], refs: list[str],
     number count (a number elsewhere in a table-row quote has no known column). A claim with
     no stated period reads as `implied` (the question's fiscal periods): a figure from another
     year must say so ('latest available: Q4 FY26'); there only the year is compared and facts
-    of unknown period pass. Client-interview facts carry no period and are skipped."""
+    of unknown period pass. Client-interview facts carry no period and are skipped.
+    A sentence also carries the periods named in the one before it ("Between the March 2025
+    and March 2026 quarters ... Over the same period X grew from 7,400 to 14,400 in Q4 FY26"):
+    real-smoke-eternal-v2 lost a correct year-ago figure that way.
+    ponytail: one sentence back only; a longer run of context isn't followed."""
     facts = {f"F{f.id}": f for f in ws.facts.facts(ws.state.engagement_id)}
     cited = [facts[r.strip()] for r in refs if r.strip() in facts
              and facts[r.strip()].value is not None]
-    out = []
+    out, prev = [], ""
     for seg in segments:
-        stated = {period_key(m.group()) for m in PERIOD.finditer(seg)}
+        context, prev = f"{prev} {seg}", seg
+        stated = {period_key(m.group()) for m in PERIOD.finditer(context)}
         silent = not stated
         stated = stated or set(implied)
         if not stated or not cited:
             continue
-        annual = not silent and not _SUB_YEAR.search(seg)
+        annual = not silent and not _SUB_YEAR.search(context)
 
         def fits(f, stated=stated, annual=annual, silent=silent) -> bool:
             key = period_key(f.period or "")
             if not key.isdigit():
                 return silent or not f.source_url.startswith("http")
             return key in stated and not (annual and _SUB_YEAR.search(f.period))
-        for m in _NUM.finditer(_FY.sub(" ", _REFS.sub(" ", seg))):
+        for m in _NUM.finditer(_not_data(seg)):
             n = m.group(1)
             hits = [f for f in cited if _matches(n, [f.value])]
             if hits and not any(fits(f) for f in hits) and not re.fullmatch(r"(19|20)\d{2}", n):

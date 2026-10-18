@@ -25,6 +25,8 @@ roles:
                                                    # models.claude-sonnet.yaml: Sonnet, cheaper
   engagement_manager: {model: claude_cli/sonnet}
   research_associate: {model: claude_cli/sonnet}   # research synthesis: plans, gap checks, briefs
+  web_researcher:     {model: claude_cli/sonnet}   # research_backend: claude (WebSearch +
+                                                   # WebFetch only; research/claude_web.py)
   analyst:            {model: claude_cli/sonnet}
   storyliner:         {model: claude_cli/sonnet}
   partner:            {model: claude_cli/sonnet}

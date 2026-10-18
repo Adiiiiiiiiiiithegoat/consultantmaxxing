@@ -214,7 +214,8 @@ class Agent:
         # case mode: no model-guessed estimate when the web finds nothing (the judge reads
         # them as unsourced figures); the agent registers its own estimates via analyse
         ra = ResearchAssociate(self.llm, self.web, self.ws.facts, eid, caps=RESEARCH_CAPS,
-                               allow_estimate=self.mode != "case")
+                               allow_estimate=self.mode != "case",
+                               backend=self.prof.get("research_backend", "ddg"))
         res = ra.research(question, context=f"CLIENT PROBLEM: {self.ws.state.problem_statement}")
         for kind in ("tokens", "calls", "searches", "pages"):
             self.loop_budget.charge(kind, res.spent.get(kind, 0))

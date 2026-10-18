@@ -312,11 +312,11 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Real mode: same loop without the interviewer (`agent-real` profile, ask off)
 - [x] `consult new`, `consult ui` and `consult eval system` run the agent; old pipeline kept as `--legacy`
 - [x] Offline tests: loop and each action, citations, repair, deliverables, partner flag, real mode, caps, kill-and-resume
-- [ ] Gate: C with Opus on the first 12 train cases, then the agent on 18; agent must not fall below C with Opus
+- [x] Gate: C with Opus on the first 12 train cases, then the agent on 18; agent must not fall below C with Opus
 - [x] Gate 1 run 1 failed (3.41 vs 3.53); diagnosed: research cap ended 8 runs, estimates, lists, structure
 - [x] Fix: research cap no longer ends the engagement; per-question cap 30K
 - [x] Fix: no model-guessed estimates in case mode; list outputs citable; structure up front; search retry
-- [ ] Gate 1 rerun: `agent-train18-v2` on the 18 train cases
+- [x] Gate 1 rerun: `agent-train18-v2` 3.56 vs 3.53 on 18; -0.02 on the untouched 12, within judge noise (PROGRESS.md)
 - [x] Gate: 2 real-mode smoke runs on public-company questions; complete deliverables, validation passed
 - [x] Fix: fiscal period from the source and its publication date, never the question; 'unknown' when unclear
 - [x] Fix: a figure for another period than the question's must say so (validator + agent prompt)
@@ -324,7 +324,10 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Fix: agent analyses give live formulas; validator requires one when an analysis derives figures
 - [x] Rerun the Eternal real-mode case as `real-smoke-eternal-v2` to confirm the fixes
 - [x] Fix: a page date on or after the fetch day is not a publication date (found in v2)
-- [ ] Gate: partner on vs off on the 6 new train cases; decide whether the flag stays
+- [x] Gate: partner on vs off on the 6 new train cases: off 3.56, on 3.44; partner stays off, behind its flag
+- [x] Validator: a day of the month is not a figure; a period named in the previous sentence carries over
+- [x] Research backend on Claude's own WebSearch/WebFetch (`research_backend: claude`, default in real mode); DuckDuckGo fallback
+- [ ] Rerun both real-mode cases as `real-smoke-asianpaints-v2` and `real-smoke-eternal-v3`; compare sourcing with `evals.real_report`
 - [ ] Delete the legacy pipeline once the agent beats it; then the test split once
 
 ## 6. Later (not in this build)

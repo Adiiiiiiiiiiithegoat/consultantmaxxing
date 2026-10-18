@@ -241,6 +241,9 @@ def expand_table_fact(f: PageFact) -> list[PageFact]:
     years = header_years(f.header)
     if len(years) < 2 or not 0 <= len(values) - len(years) <= 1:  # at most one extra (TTM)
         return [f]
+    cells = [c for c in re.split(r"\||\t| {2,}", f.header) if c.strip()]
+    if not header_years(cells[-1]):  # a trailing 'Growth (%)' column: right-alignment is off
+        return [f]
     by_year: dict[str, set[float]] = {}
     for y, v in zip(years, values[-len(years):], strict=True):
         by_year.setdefault(y, set()).add(v)
@@ -267,20 +270,36 @@ def extract_facts(llm: LLM, page: Page, question: str,
         except StructuredOutputError:
             continue  # one unreadable chunk shouldn't sink the page (or the run)
         for f in found:
-            ok = quote_in_text(f.quote, text) and (
-                f.value is None or value_in_quote(f.value, f.quote))
-            if not ok:
+            if (checked := check_fact(f, text, chunk, page)) is None:
                 rejected += 1
                 continue
-            if f.header and not quote_in_text(f.header, text):
-                f.header = ""  # unverifiable context is dropped, not trusted
-            if not f.header and is_table_like(f.quote):
-                f.header = find_header(text, f.quote)
-            context = f"{page.title}\n{chunk}\n{f.header}"
-            f.period = checked_period(f.period, context, page.date)
-            f.basis = checked_basis(f.basis, context)
-            for g in expand_table_fact(f):
+            for g in checked:
                 if not any(norm(g.quote) == norm(k.quote) and g.value == k.value
                            and g.period == k.period for k in kept):
                     kept.append(g)
     return kept, rejected
+
+
+def near(text: str, quote: str, span: int = CHUNK) -> str:
+    """The stretch of `text` around the quote: the excerpt a fact found elsewhere (the Claude
+    research backend) is period-checked against, as an extracted fact is against its chunk."""
+    words = re.findall(r"\S+", quote)[:8]
+    m = re.search(r"\s+".join(map(re.escape, words)), text) if words else None
+    return text[max(0, m.start() - span // 2):m.start() + span // 2] if m else quote
+
+
+def check_fact(f: PageFact, text: str, chunk: str, page: Page) -> list[PageFact] | None:
+    """None if the quote isn't on the page or the value isn't in the quote; else the fact
+    with its header verified, period and basis checked against the excerpt, table rows
+    expanded one fact per year."""
+    if not quote_in_text(f.quote, text) or (
+            f.value is not None and not value_in_quote(f.value, f.quote)):
+        return None
+    if f.header and not quote_in_text(f.header, text):
+        f.header = ""  # unverifiable context is dropped, not trusted
+    if not f.header and is_table_like(f.quote):
+        f.header = find_header(text, f.quote)
+    context = f"{page.title}\n{chunk}\n{f.header}"
+    f.period = checked_period(f.period, context, page.date)
+    f.basis = checked_basis(f.basis, context)
+    return expand_table_fact(f)

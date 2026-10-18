@@ -195,6 +195,24 @@ reference, to see what the gate 2 fixes did on their own). Keep the flag only if
 beats partner-off overall without losing key insight or recommendation; otherwise delete it.
 ~40-60 min (the off arm is a full run).
 
+*Gate 3 result (2026-10-18):* partner off 3.56, on 3.44; the partner loses key insight and
+recommendation, so it stays off by default. The user chose to keep it behind its flag
+(`--profile agent-partner`) rather than delete it.
+
+*Real mode with the Claude research backend (after 2026-10-18).* `consult new` (profile
+`agent-real`) now researches through Claude's own WebSearch/WebFetch, DuckDuckGo as the
+fallback. Rerun both gate 2 questions, then compare sourcing with the earlier runs:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult new "Why did Asian Paints' consolidated EBITDA margin change between FY2023-24 and FY2024-25, and what should management do about it?" --name real-smoke-asianpaints-v2; uv run consult new "Should Eternal (Zomato) keep expanding Blinkit's dark-store network, given its FY2024-25 results?" --name real-smoke-eternal-v3; uv run python -m consultant.evals.real_report real-smoke-asianpaints real-smoke-asianpaints-v2 real-smoke-eternal real-smoke-eternal-v2 real-smoke-eternal-v3
+```
+If a run stops, `uv run consult resume <name>`. Pass: as gate 2 (seven deliverables,
+`passed: true`). Look for: more facts and citations from company/filing sources than press,
+facts labelled consolidated / standalone (all earlier runs: 0), fewer "period unknown", and
+the removed-as-unverified list (no "31," from a date; no year-ago figure flagged when the
+period is in the previous sentence). Also check the trace for `research_fallback` events
+(how often DuckDuckGo took over) and `web: true` llm events (tokens and seconds per web
+call). ~15-25 min each; each web call takes about a minute.
+
 ## 5. Phase 6: deliverables
 Gate ran offline (validator, live formulas, action titles). Deferred live check:
 | # | Check | Command | Pass criterion |
