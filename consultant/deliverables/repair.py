@@ -23,11 +23,13 @@ REPAIR_SYS = (
     "fields (same field names as given): either cite the evidence id the number really comes "
     "from (it must appear there exactly AND that evidence must be for the same entity, metric "
     "and period the sentence states: a figure for another quarter or year is not support), "
-    "or rewrite the sentence without that number. When unsure, remove the number. Change "
-    "nothing else; never add a new number that is not in the evidence. If the problem is "
-    "that the answer defers the decision, rewrite the answer as a committed recommendation "
-    "drawn from the evidence (say what it depends on); collecting data belongs in the next "
-    "steps, not in the answer.")
+    "or, when the evidence is right but for another period than the sentence states or "
+    "implies, name the evidence's own period in the sentence (e.g. 'in Q4 FY26, the latest "
+    "available'), or rewrite the sentence without that number. When unsure, remove the "
+    "number. Change nothing else; never add a new number that is not in the evidence. If the "
+    "problem is that the answer defers the decision, rewrite the answer as a committed "
+    "recommendation drawn from the evidence (say what it depends on); collecting data belongs "
+    "in the next steps, not in the answer.")
 
 
 class Fix(BaseModel):

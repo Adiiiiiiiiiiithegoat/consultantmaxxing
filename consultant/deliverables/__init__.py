@@ -8,7 +8,7 @@ import re
 from consultant.agents.interview import repeats
 from consultant.agents.storyliner import Draft
 from consultant.deliverables import model_xlsx
-from consultant.deliverables.validate import validate_draft
+from consultant.deliverables.validate import missing_formulas, validate_draft
 
 # ---- client-facing text: no evidence ids, display-rounded numbers ----------------------------
 _ID = r"[FAS]\d+"
@@ -120,13 +120,14 @@ def storyline_md(ws, d: Draft) -> str:
 
 
 def sources_md(ws) -> str:
-    rows = ["| ID | Claim | Value | Source | Date | Type | Credibility | Verified |",
-            "|---|---|---|---|---|---|---|---|"]
+    rows = ["| ID | Claim | Value | Period | Basis | Source | Date | Type | Credibility | "
+            "Verified |", "|---|---|---|---|---|---|---|---|---|---|"]
     for f in ws.facts.facts(ws.state.engagement_id):
         val = "" if f.value is None else f"{f.value:g} {f.unit}".strip()
         title = (f.source_title or f.source_url).replace("|", "/")[:80]
         verified = {True: "yes", False: "NO", None: "not checked"}[f.verified]
         rows.append(f"| F{f.id} | {f.claim[:160].replace('|', '/')} | {val} | "
+                    f"{f.period.replace('|', '/')} | {f.basis} | "
                     f"[{title}]({f.source_url}) | {f.source_date or ''} | {f.source_type} | "
                     f"{f.credibility}/5 | {verified} |")
     return "# Sources appendix\n\nCredibility: 5 filings/government/client data, 4 research & " \
@@ -161,6 +162,7 @@ def render(ws, d: Draft) -> dict:
     (out / "sources.md").write_text(sources_md(ws), encoding="utf-8")
     (out / "assumptions.md").write_text(assumptions_md(ws, d), encoding="utf-8")
     formula_issues = [f"{a.id} {i}" for a in ws.state.analyses for i in a.formula_issues]
+    formula_issues += missing_formulas(ws)
     report = {"draft_issues": issues, "xlsx_issues": xlsx_issues,
               "formula_issues": formula_issues, "xlsx": stats,
               "passed": not issues and not xlsx_issues and not formula_issues}

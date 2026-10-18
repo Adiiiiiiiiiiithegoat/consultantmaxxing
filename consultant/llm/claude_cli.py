@@ -54,10 +54,17 @@ class CLIResult:
     model: str = ""
 
 
-def command(model: str, system_file: str, binary: str | None = None) -> list[str]:
+WEB_TOOLS = "WebSearch,WebFetch"  # the research backend's only tools (research/claude_web.py)
+
+
+def command(model: str, system_file: str, binary: str | None = None,
+            tools: str = "") -> list[str]:
+    """`tools` names the only built-in tools available (default none); they are also
+    pre-approved, since nobody answers permission prompts in print mode."""
     return [binary or shutil.which("claude") or "claude", "-p", "--output-format",
             "stream-json", "--verbose", "--model", model, "--system-prompt-file", system_file,
-            "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+            "--tools", tools, *(["--allowedTools", tools] if tools else []),
+            "--strict-mcp-config", "--setting-sources", "",
             "--disable-slash-commands", "--no-session-persistence"]
 
 
@@ -120,16 +127,16 @@ def default_runner(cmd: list[str], prompt: str, env: dict, cwd: str,
 def call(model: str, messages: list[dict], *, runner: Callable = default_runner,
          sleep: Callable = time.sleep, trace: Callable = lambda kind, **kw: None,
          limit_wait: float = 1200, max_limit_wait: float = 72 * 3600,
-         max_retries: int = 3) -> CLIResult:
-    """One plain model call. Waits out usage limits (every `limit_wait` s, up to
-    `max_limit_wait`); retries other failures with backoff."""
+         max_retries: int = 3, tools: str = "") -> CLIResult:
+    """One model call (plain, or with the built-in `tools` named). Waits out usage limits
+    (every `limit_wait` s, up to `max_limit_wait`); retries other failures with backoff."""
     system, prompt = render(messages)
     env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
     waited, failures = 0.0, 0
     with LOCK, tempfile.TemporaryDirectory(prefix="consult-claude-") as cwd:
         sys_file = Path(cwd) / "system.txt"
         sys_file.write_text(system or "You are a helpful assistant.", encoding="utf-8")
-        cmd = command(model, str(sys_file))
+        cmd = command(model, str(sys_file), tools=tools)
         while True:
             try:
                 code, out, err = runner(cmd, prompt, env, cwd)

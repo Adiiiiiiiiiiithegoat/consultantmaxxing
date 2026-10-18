@@ -146,11 +146,91 @@ baseline ~8 min, C-Opus ~15-25 min, about 45 min in all; a usage-limit wait resu
 Pass: C beats the baseline on the new 6 and on the pooled 18. If C-Opus beats C by a clear
 margin, the rebuild uses Opus for the agent.
 
+**Done 2026-10-16:** new 6: C 3.28, baseline 3.15, C with Opus 3.52. Pooled 18: C 3.43 vs
+baseline 3.28 (untouched 12: 3.37 vs 3.26). The rebuild uses Opus for the agent.
+
+**Single agent (PLAN.md 5b, branch `single-agent`).** `consult eval system` now runs the agent
+(`consultant/agent.py`); the commands above that ran the old pipeline need `--legacy` to
+reproduce. Run the gates in this order, each line in a plain PowerShell terminal; each is
+resumable (rerun the same line after any stop; finished cases are skipped).
+
+*Gate 1: no regression from wrapping C into the product (18 train cases).* C with Opus has only
+the new 6, so it first runs on the first 12 (seeded with its 6), then the agent on all 18:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude-opus-agent.yaml"; New-Item -ItemType Directory -Force eval_results\c-opus-train18 | Out-Null; Copy-Item eval_results\c-opus-new6\*.json eval_results\c-opus-train18\; uv run consult eval baseline --split train --n 18 --name c-opus-train18 --plus; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split train --n 18 --name agent-train18; uv run python -m consultant.evals.report --compare c-opus-train18 agent-train18 c-train18 baseline-train18
+```
+Pass: `agent-train18` overall >= `c-opus-train18` overall in the "All (n = 18)" table, and
+on the untouched 12. Expected: C-Opus 12 cases ~40-50 min; the agent ~3-5 min a case
+(Opus turns, research via Sonnet + Haiku, write-up and repair), ~1.5 h for 18. Allow two
+5-hour windows; a usage-limit wait resumes itself.
+
+*Gate 1 rerun (after the 2026-10-17 fixes, PROGRESS.md).* Run 1 (`agent-train18`) failed:
+3.41 vs 3.53. Rerun the agent only; C with Opus is already done. Interview turns up to the
+first research action replay from the cache:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split train --n 18 --name agent-train18-v2; uv run python -m consultant.evals.report --compare c-opus-train18 agent-train18-v2 agent-train18
+```
+Pass: as gate 1 (`agent-train18-v2` >= `c-opus-train18` on all 18 and the untouched 12).
+Also check: all 18 within budget, and no "stopped" rows.
+
+*Gate 2: real mode, 2 smoke runs on public-company questions.* Same models file:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult new "Why did Asian Paints' consolidated EBITDA margin change between FY2023-24 and FY2024-25, and what should management do about it?" --name real-smoke-asianpaints; uv run consult new "Should Eternal (Zomato) keep expanding Blinkit's dark-store network, given its FY2024-25 results?" --name real-smoke-eternal; foreach ($e in "real-smoke-asianpaints","real-smoke-eternal") { Get-ChildItem engagements\$e\deliverables | Select-Object Name; Get-Content engagements\$e\deliverables\validation.json }
+```
+If a run stops, continue it with `uv run consult resume <name>` (not `new` again). Pass: all
+seven files in `deliverables/` (memo.md, storyline.md/.json, model.xlsx, sources.md,
+assumptions.md, validation.json), `passed: true`, and every number in memo.md traceable to a
+row in sources.md, model.xlsx or assumptions.md. Read the memo's "Figures removed as
+unverified" list: a long list means the write-up isn't citing its evidence. ~10-20 min each.
+
+*Gate 3: partner on vs off (the 6 new train cases, p059-p081).* The gate 2 fixes (2026-10-17)
+changed the agent's prompts, so `agent-train18(-v2)` no longer matches the current code: both
+arms run fresh, partner off first. Partner on then replays the off arm's investigation and
+first draft from the cache; only its reviews, revision and repair are new:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split train --n 18 --skip 12 --name agent-new6-v3 --profile agent; uv run consult eval system --split train --n 18 --skip 12 --name agent-partner-new6 --profile agent-partner; uv run python -m consultant.evals.report --compare agent-new6-v3 agent-partner-new6 agent-train18-v2
+```
+The `--compare` tables cover the cases every run has (the new 6; `agent-train18-v2` is for
+reference, to see what the gate 2 fixes did on their own). Keep the flag only if partner-on
+beats partner-off overall without losing key insight or recommendation; otherwise delete it.
+~40-60 min (the off arm is a full run).
+
+*Gate 3 result (2026-10-18):* partner off 3.56, on 3.44; the partner loses key insight and
+recommendation, so it stays off by default. The user chose to keep it behind its flag
+(`--profile agent-partner`) rather than delete it.
+
+*Real mode with the Claude research backend (after 2026-10-18).* `consult new` (profile
+`agent-real`) now researches through Claude's own WebSearch/WebFetch, DuckDuckGo as the
+fallback. Rerun both gate 2 questions, then compare sourcing with the earlier runs:
+```
+cd D:\Projects\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult new "Why did Asian Paints' consolidated EBITDA margin change between FY2023-24 and FY2024-25, and what should management do about it?" --name real-smoke-asianpaints-v2; uv run consult new "Should Eternal (Zomato) keep expanding Blinkit's dark-store network, given its FY2024-25 results?" --name real-smoke-eternal-v3; uv run python -m consultant.evals.real_report real-smoke-asianpaints real-smoke-asianpaints-v2 real-smoke-eternal real-smoke-eternal-v2 real-smoke-eternal-v3
+```
+If a run stops, `uv run consult resume <name>`. Pass: as gate 2 (seven deliverables,
+`passed: true`). Look for: more facts and citations from company/filing sources than press,
+facts labelled consolidated / standalone (all earlier runs: 0), fewer "period unknown", and
+the removed-as-unverified list (no "31," from a date; no year-ago figure flagged when the
+period is in the previous sentence). Also check the trace for `research_fallback` events
+(how often DuckDuckGo took over) and `web: true` llm events (tokens and seconds per web
+call). ~15-25 min each; each web call takes about a minute.
+
 ## 5. Phase 6: deliverables
 Gate ran offline (validator, live formulas, action titles). Deferred live check:
 | # | Check | Command | Pass criterion |
 |---|---|---|---|
 | 6.1 | Deliverables from real engagements validate | after 5.1/5.3: inspect `engagements/<name>/*/deliverables/validation.json` | `passed: true` for every engagement; any flags reviewed by hand |
+
+## Final: test split (once; nothing is tuned after it)
+The agent (Opus, `agent` profile: partner off, case mode) and the plain Sonnet baseline on
+all 15 held-out test cases, judged by Opus (`models.claude.yaml`), on `main`. Fresh run
+names (`eval_results/baseline` is an empty test-split stub from 2026-10-13, 0 cases scored).
+The report goes under the gitignored `eval_results/` because its per-case table names the
+cases. Resumable: rerun the same line after any stop; finished cases are skipped.
+```
+cd D:\Projects\consultantmaxxing; git checkout main; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval system --split test --name agent-test --profile agent; uv run consult eval baseline --split test --name baseline-test; uv run python -m consultant.evals.report --system agent-test --baseline baseline-test --out eval_results\EVAL_REPORT-test.md; Get-Content eval_results\EVAL_REPORT-test.md
+```
+Pass (Phase 7 gate): the agent beats the baseline on the aggregate judge score and on at
+least 6 of 9 dimensions. Expected time on Pro: about 1-1.5 h (train 18 took ~27 min of Opus
+calls with half of them cached; the test cases are uncached).
 
 ## 6. Phase 7: full evaluation (run last, in this order)
 | # | Step | Command | Notes |

@@ -165,7 +165,11 @@ class LLM:
 
     # ---- public API ------------------------------------------------------------------
     def complete(self, role: str, messages: list[dict], *, tools: list[dict] | None = None,
-                 cache: bool = True, json_mode: bool = False, **params) -> Completion:
+                 cache: bool = True, json_mode: bool = False, web: bool = False,
+                 **params) -> Completion:
+        """web=True: the model may search and read the web itself (claude_cli providers only,
+        Claude Code's WebSearch/WebFetch); a usage limit is raised at once, not waited out,
+        so the caller can fall back to its own search."""
         r = self.cfg["roles"][role]
         chain = [(r["model"], r.get("params", {}))]
         if fb := r.get("fallback"):
@@ -173,7 +177,7 @@ class LLM:
         for i, (model, base) in enumerate(chain):
             try:
                 return self._call(role, model, messages, tools, cache, json_mode,
-                                  {**base, **params})
+                                  {**base, **params}, web)
             except (QuotaExhausted, ModelBlocked, openai.APIConnectionError) as e:
                 if i == len(chain) - 1:
                     raise
@@ -222,7 +226,8 @@ class LLM:
         raise StructuredOutputError(f"{role}: no valid {schema.__name__} after {retries + 1} tries")
 
     # ---- one model call ----------------------------------------------------------------
-    def _call(self, role, model, messages, tools, use_cache, json_mode, params) -> Completion:
+    def _call(self, role, model, messages, tools, use_cache, json_mode, params,
+              web=False) -> Completion:
         if model in os.environ.get("CONSULTANT_BLOCK_MODELS", "").split(","):
             raise ModelBlocked(f"{model} is blocked by CONSULTANT_BLOCK_MODELS ({role})")
         provider, name = model.split("/", 1)
@@ -240,6 +245,11 @@ class LLM:
 
         payload = {"model": model, "messages": messages, "tools": tools,
                    "json_mode": json_mode, "params": params}
+        if web:  # only when set, so every existing cache key stays the same
+            payload["web"] = True
+        is_cli = self.cfg["providers"][provider].get("type") == "claude_cli"
+        if web and not is_cli:
+            raise LLMError(f"{role}: web tools need a claude_cli provider, not {model}")
         key = DiskCache.key(payload)
         if use_cache and (hit := self.cache.get(key)):
             self._trace("llm", role=role, model=model, cached=True, key=key)
@@ -249,9 +259,9 @@ class LLM:
         local = self.cfg["providers"][provider].get("local", False)  # no quota to spend
         for b in ([] if local else self._budgets()):
             b.check("calls")
-            b.check("tokens", est)
-        if self.cfg["providers"][provider].get("type") == "claude_cli":
-            return self._call_cli(role, model, name, messages, est, key, payload, use_cache)
+            b.check("web_tokens" if web else "tokens", est)
+        if is_cli:
+            return self._call_cli(role, model, name, messages, est, key, payload, use_cache, web)
         kw = {k: v for k, v in params.items() if v is not None}  # null = unset this param
         if tools:
             kw["tools"] = tools
@@ -300,15 +310,18 @@ class LLM:
             self.cache.set(key, {"request": payload, "completion": asdict(out)})
         return out
 
-    def _call_cli(self, role, model, name, messages, est, key, payload, use_cache):
+    def _call_cli(self, role, model, name, messages, est, key, payload, use_cache, web=False):
         """Claude Code CLI call (subscription). No rate limiter: the plan's limits are
         enforced server-side and waited out in claude_cli.call. Sampling params
-        (temperature, max_tokens) aren't exposed by the CLI and are ignored."""
+        (temperature, max_tokens) aren't exposed by the CLI and are ignored.
+        A web call's tokens (every page it read, cache reads included) are charged as
+        `web_tokens`, not `tokens`: they would eat a research question's 30K cap at once."""
         p = self.cfg["providers"][model.split("/", 1)[0]]
         try:
             r = claude_cli.call(name, messages, runner=self.cli_runner, sleep=self.sleep,
                                 trace=self._trace, limit_wait=p.get("limit_wait_s", 1200),
-                                max_limit_wait=p.get("max_limit_wait_h", 72) * 3600)
+                                max_limit_wait=0 if web else p.get("max_limit_wait_h", 72) * 3600,
+                                tools=claude_cli.WEB_TOOLS if web else "")
         except claude_cli.UsageLimit as e:  # waited the maximum: stop cleanly, resume later
             raise QuotaExhausted(f"{model}: Claude usage limit ({e})") from e
         except claude_cli.CLIError as e:
@@ -316,12 +329,12 @@ class LLM:
         usage = {k: r.usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
         for b in self._budgets():
             b.charge("calls")
-            b.charge("tokens", usage["total_tokens"] or est)
+            b.charge("web_tokens" if web else "tokens", usage["total_tokens"] or est)
         out = Completion(content=r.content.strip(), model=model, usage=usage,
                          finish_reason=r.finish_reason)
         self._trace("llm", role=role, model=model, cached=False, key=key,
                     seconds=round(r.seconds, 3), cost_usd=r.cost_usd,
-                    finish_reason=r.finish_reason, served_by=r.model, windows=r.windows,
+                    finish_reason=r.finish_reason, served_by=r.model, windows=r.windows, web=web,
                     cache_write_tokens=r.usage["cache_write_tokens"],
                     cache_read_tokens=r.usage["cache_read_tokens"], **usage)
         if use_cache:

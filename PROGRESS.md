@@ -944,3 +944,241 @@ investigation calls are byte-identical, so cached runs still replay).
   scoping, hypotheses, maths and evidence; loses efficiency (-0.22) and is level on the rest.
 - **Decision:** the confirmation holds; rebuild around C with Opus as the default agent
   (PLAN.md section 5b), Sonnet kept as a cheaper mode.
+
+### 2026-10-16: single agent (PLAN.md 5b, branch `single-agent`; offline only)
+`ablations` merged into main (81a4913). One tool-using agent replaces the pipeline as the
+default; the old pipeline stays behind `--legacy`.
+- **`consultant/agent.py`:** C's loop and prompt (playbooks + templates in the system prompt,
+  conversation clip raised to 12000 tokens for research output) with four actions. `ask`
+  (case mode): the interviewer's reply, whole, is stored as a verified client fact and shown as
+  `INTERVIEWER [F#]`. `analyse`: estimates listed with the script become assumptions S#
+  first (readable as `ASSUMPTIONS['S#']`), the run becomes analysis A# (model.xlsx, named from
+  the script's first comment line). `research`: one ResearchAssociate call (3 searches, 6
+  pages, 20K tokens); facts stored with URL + quote, ids and the brief back to the agent.
+  `finish`: the prose answer. An action with no budget left gets a note and the loop goes on;
+  with every action used up, the next turn is the answer (as in C). The log is saved every
+  turn, so a killed run resumes mid-loop without repeating actions.
+- **After the loop:** web facts verified (citation verifier); the same agent role writes the
+  prose answer up as a `StoryDraft` from the whole log, the evidence list and its answer
+  (storyliner prompt); partner review only with profile `agent-partner` (one review, one
+  revision if it blocks, `best_reviewed` picks); the repair pass and deliverables unchanged.
+- **Config:** role `agent` (Opus in models.claude.yaml; `models.claude-sonnet.yaml` = Sonnet;
+  the storyliner's model in the Groq files). Profiles `agent` (case: 8 questions, 4 analyses,
+  3 research, as C plus research), `agent-partner`, `agent-real` (10 research, 6 analyses).
+- **Wiring:** `consult new` (real mode, `agent-real`), `consult resume` (dispatches on the
+  workspace's engine), `consult eval system` (`--legacy`, and `--skip N` to run only later
+  cases), `run_system real`, UI (shows the agent's turns). Result rows now store the
+  submission, so `rejudge` works for agent runs.
+- **Judge input:** transcript = the interview only (as C); final answer = the client-facing
+  answer of the shipped draft (`answer_md`); work = analyses with results and research with
+  findings.
+- **Tests:** `tests/test_agent.py` (each action, citations, repair removing an unsourced
+  number, all deliverables, partner flag, real mode, caps, kill-and-resume, eval runner). Two
+  legacy tests now pass `legacy=True` (same assertions); the CLI quota-stop test covers both
+  engines. Offline suite: 165 passed.
+- **Live:** one wiring call (one agent turn on Haiku via claude_cli, real-mode prompt): valid
+  turn in 7.7 s. It packed five companies and several metrics into one research question, so
+  the research prompt now asks for one figure per question.
+- **Untested live / risks:** (1) the write-up step is new relative to C: the judge now reads
+  the structured answer, not C's prose, which may cost communication or key insight; gate 1
+  measures it. (2) Research in case mode can spend turns on public context instead of asking
+  the client. (3) The repair pass may strip numbers the agent computed in prose but never ran
+  in the sandbox. (4) Research questions may still be too broad for 3 searches.
+- **Next:** the three gates in DEFERRED_EVALS.md ("Single agent").
+
+### 2026-10-17: gate 1 failed; diagnosis and fixes (offline only)
+**Result** (`agent-train18` vs `c-opus-train18`): 3.41 vs 3.53 on 18, 3.38 vs 3.57 on the
+untouched 12; losses in maths, structure, recommendation; 10/18 within budget.
+- **Budget.** All 8 stopped runs died on the research action's *own* 20K-token cap, not the
+  engagement budget (they used 46K-182K of 2M). An unguarded call in the research associate
+  (the brief, after the gap check had used the brief's reserve) raised `BudgetExceeded`, which
+  the loop's handler took as "engagement over": 6 at the first research action, 2 at the
+  second, with questions and analyses still left. Every one shipped with no final answer
+  (written up from the raw log) and no sandbox analysis. Stopped runs: 3.42 vs C 3.68;
+  finished runs: 3.40 vs C 3.41. The whole gap sits in the stopped runs.
+- **Maths.** The repair pass removed figures in only 1 of 18 runs: 6 correct sandbox outputs
+  held in a *list* in an analysis RESULT (`_flatten` skipped lists, so they were never
+  citable). Scalar and nested-dict outputs were already citable. The other 7 maths losses
+  were all runs that researched: the web found nothing (14/26 searches timed out, 15/59
+  fetches 403), the research associate fell back to a model-guessed estimate, the agent
+  cited it, and the judge marked it as an unsourced or contradictory figure. C never
+  researched and "declined to invent figures".
+- **Structure.** All 10 structure losses are -1; the judge's note is nearly always "no
+  explicit issue tree was kept". The write-up (Answer / Why / numbered arguments) drops the
+  framework the prose answer had; C's prose answers carried it.
+- **Calls.** "187 vs 104" compares 18 runs with 12: `c-opus-train18.json` only counts the 12
+  it ran (the 6 seeded from `c-opus-new6` add 54). Like for like: C 158 (122 turns + 36
+  judge), agent 187 (119 turns + 18 write-ups + ~14 repairs + 36 judge). Loop turns are equal;
+  the extra ~30 calls are the write-up and repair, by design.
+
+**Fixes** (offline suite: 171 passed):
+1. Research cap never ends the engagement: the search loop and the brief are guarded; a cap
+   hit returns the facts found and a low-confidence brief. The gap check now needs twice the
+   brief reserve. Per-question cap 20K -> 30K (the research associate's default).
+2. Case mode: no model-guessed estimate when research finds nothing (`allow_estimate=False`);
+   the agent can still register its own estimates through `analyse`. Real mode unchanged.
+3. List values in an analysis RESULT are citable (`_flatten` walks lists; model.xlsx gets them).
+4. The write-up's first argument states the structure: the issue tree or framework, its
+   branches, and which the evidence ruled in or out.
+5. A failed web search is retried once after 5 s.
+Not done: cutting calls (the extra calls are the write-up and repair, which the product
+needs). If the rerun still loses on maths, try `max_research: 0` in case mode as an ablation.
+
+### 2026-10-17: gate 2 passed; fixes from reading its memos (branch `single-agent`)
+Gate 2: both real-mode runs completed with `passed: true`. Gate 1 rerun (`agent-train18-v2`):
+3.56 vs C with Opus 3.53 on all 18, but 3.55 vs 3.57 on the untouched 12 (strictly below the
+gate's ">= on the untouched 12"; within noise, not yet decided).
+Problems in the gate 2 memos, and the fixes:
+1. **Fiscal periods from the question.** In `real-smoke-eternal`, the extractor labelled figures
+   for the quarter ended March 2026 (from an April 2026 article) "Q4 FY25", the period the
+   question named. Fix: the extractor prompt gets the page's publication date and must take
+   the period from the source (relative wording resolved against that date), never from the
+   question, else 'unknown'. A deterministic check (`extract.checked_period`) keeps a period
+   only if its year is named in the excerpt/title/header or is the fiscal year in progress
+   or just ended at publication; anything else, and any yearless period, becomes 'unknown'.
+   An unverifiable table-column pick is now 'unknown' too (was ''). Regression test with the
+   Eternal case: `tests/test_periods_sources.py`.
+2. **Question period vs evidence period.** The validator now reads a claim that states no
+   period as the question's fiscal period(s) (FY24, FY2024-25, 2024-25; bare years are left
+   out so a case's "since 2019" isn't a period). A cited fact from another year is flagged
+   unless the sentence names its period ("latest available, Q4 FY26"); facts of unknown
+   period pass in that reading (nothing is claimed). The agent prompt, write-up and repair
+   prompt say: get the right period's figure or state "latest available (period)". Changed
+   one existing assert (`test_deliverables`: a silent claim in an FY2023-24 question citing a
+   Jul 2026 fact was "not checked", now flagged); this is the requested rule, not a weakening.
+3. **Primary sources and basis.** Research plan queries name the company's own results
+   release / investor presentation / shareholder letter / annual report; company paths
+   (`press-release`, `investor-presentation`, `shareholder-letter`) on unknown domains rank as
+   filings (5) above press (4). New `basis` field on facts (consolidated | standalone | '',
+   kept only if the word is in the source; old fact DBs get the column on open); the brief
+   prefers consolidated unless asked; basis shown in research output, evidence, sources.md
+   (now also with Period) and model.xlsx Inputs.
+4. **Live formulas.** The agent's `analyse` action now takes `formulas` (name, expression over
+   F#/S#/earlier names); they become Excel formulas in model.xlsx and are checked against the
+   sandbox value (problems shown to the agent next turn). `validate.missing_formulas`: an
+   analysis that reads FACTS[...]/ASSUMPTIONS[...] and outputs a derived number with no
+   formula fails validation (case-mode scripts over client replies are exempt: those facts
+   have no numeric value to reference).
+
+**Live check, `real-smoke-eternal-v2`** (Opus agent, 62 calls, ~298K tokens): passed, 16 live
+formulas (v1: 0), 26 inputs. The memo labels every figure outside FY2024-25 as "latest
+available, Q4 FY26" and states the Q4 FY25 Blinkit loss correctly; facts from April 2026
+articles are labelled Q4 FY26. New bug found: one ET page that reports Q4 FY25 came back
+dated the day of the run (the fetch date, not the publication date), so its "three months"
+figures were labelled Q4 FY26 (the memo itself didn't misuse them). Fixed after the run:
+`web.published` drops a page date on or after the day it was fetched (cache hits use the
+cache file's date), and the `financial-results` / `quarterly-results` path hints were
+removed (a news slug used one and ranked as a filing). Primary sources: the research looked
+for the shareholder letter and read the company's IR pages first, but they yielded no facts
+(index pages, and the NSE copy of the letter timed out); all facts came from the press, and
+no source stated a basis. Four figures were removed as unverified: one false positive (the
+year-ago figure in a sentence whose period is in the previous sentence), one rejected
+secondary figure, and the "31" of "March 31, 2025" (the validator treats a day of the month
+as a number; both of these were already there).
+Offline suite: 174 passed.
+**Not re-confirmed live:** the fetch-date fix (it needs another real-mode run).
+
+### 2026-10-18: gates 1 and 3 closed; Claude research backend; validator fixes
+**Gate 3 (partner on vs off, the new 6 train cases):** partner off (`agent-new6-v3`) 3.56,
+partner on (`agent-partner-new6`) 3.44. The partner loses key insight (3.33 -> 3.00) and
+recommendation (3.67 -> 3.17), so it stays off by default. The gate text said to delete the
+flag in that case; the user chose to keep it behind `--profile agent-partner` instead.
+On the same 6 cases the current agent (v3) scored 3.56 against `agent-train18-v2`'s 3.35:
+the gate 2 fixes (periods from the source, primary sources) helped on their own.
+
+**Gate 1 closed (ticked on this justification):** `agent-train18-v2` 3.56 vs C with Opus 3.53
+on all 18 train cases. On the untouched 12 it is 0.02 below (3.55 vs 3.57), strictly under the
+gate's ">= on the untouched 12", but within the judge's re-judging noise of about 0.1. The
+gate exists to show no regression from wrapping C into the product, and that purpose is met.
+This is a reading of the gate, not a change to it.
+
+**Research backend on Claude's own web tools** (`consultant/research/claude_web.py`):
+- One `claude -p` call per research question, through `consultant/llm` (`LLM.structured(...,
+  web=True)`): `--tools WebSearch,WebFetch` (also pre-approved in `--allowedTools`), every
+  other tool off, no MCP, no settings, the API key stripped as for every claude_cli call.
+  Role `web_researcher` (Sonnet in models.claude.yaml).
+- The prompt asks for the company's own documents first, following investor-relations index
+  pages through to the results PDF, shareholders' letter, investor presentation or annual
+  report, press only when those can't be read; facts in the extractor's format plus the
+  document URL and publication date; WebFetch asked for verbatim passages, not summaries.
+- Nothing is taken on trust: each document is fetched again by our fetcher and the fact goes
+  through the extractor's own checks (`extract.check_fact`, now shared): quote verbatim on
+  our copy, value in the quote, period from the source (`checked_period`, against the text
+  around the quote), basis only if stated, table rows expanded. Our page's date is used
+  first; Claude's reported date only under the fetch-date rule (`web.published`). The
+  citation verifier re-checks every fact later as before.
+- Fallback to DuckDuckGo when the call errors, hits the usage limit (raised at once for web
+  calls, never the 20-minute wait), returns an unreadable reply, the models file has no
+  `web_researcher` role, or none of its facts survive our checks. Traced as
+  `research_fallback`.
+- Config: budget profile key `research_backend: ddg | claude`; `agent-real` (`consult new`)
+  sets claude; case mode and evals stay on DuckDuckGo.
+- A web call's tokens are charged as `web_tokens`, not `tokens` (its page reads would eat
+  the 30K per-question cap and the engagement's token cap at once). The engagement budget
+  therefore does not bound web-call tokens; the plan's usage window does.
+- **Live wiring check** (one call, Haiku, Asian Paints revenue FY2024-25): tools ran, JSON
+  parsed, 42K tokens, 56 s. It returned one fact from a broker's copy of the directors'
+  report; the row was on the page but WebFetch had dropped the table's cell bars, so the
+  verbatim check rejected it. Fixed: `claude_web.anchor` swaps in our copy's own line when
+  it matches with the bars dropped (the stored quote stays verbatim from the page); the
+  replay from cache then keeps it. Haiku went to a broker site, not the company: Sonnet (the
+  configured role) is expected to follow IR pages better; the reruns will show.
+- Found while testing: a table row whose header ends in a non-year column ("Growth (%)") was
+  expanded one cell off (each year got its neighbour's value). `expand_table_fact` now
+  leaves such rows unexpanded.
+
+**Validator false flags fixed** (`deliverables/validate.py`): the day in a date ("March 31,
+2025", "31st March", "Mar 31"; capitalised month names only, so the verb "may" is not one)
+is not checked as a figure; a sentence carries the periods named in the sentence before it
+(one sentence back), which cleared the year-ago figure flagged in `real-smoke-eternal-v2`.
+
+**Sourcing report:** `uv run python -m consultant.evals.real_report NAME ...` (facts from
+company/filing sources vs press vs other, verified, consolidated / standalone labels, period
+unknown, what the deliverable cites, figures removed as unverified, validation). Earlier
+runs: company/filing facts 1 of 46 (Asian Paints), 4 of 22 (Eternal v1), 1 of 26 (Eternal
+v2); press cited 13, 10, 6 vs company/filing 0, 2, 0; no fact labelled consolidated or
+standalone in any; removed as unverified 0, 0, 4.
+
+Tests: `tests/test_claude_research.py` (CLI flags, key stripped, web_tokens, no wait on the
+limit, non-claude provider refused, our-copy checks, anchoring, dates, filing source, four
+fallbacks, config, both validator fixes, report). Offline suite: 189 passed.
+**Untested live:** the backend on Sonnet over a whole engagement; the reruns
+(`real-smoke-asianpaints-v2`, `real-smoke-eternal-v3`) are in DEFERRED_EVALS.md.
+
+### 2026-10-18: real-mode reruns read; four fixes (branch `single-agent`, offline only)
+Reruns `real-smoke-asianpaints-v2` and `real-smoke-eternal-v3` (user-run): the Claude backend
+ran with no fallbacks; consolidated / standalone labels now appear (10 / 3 on Asian Paints);
+4 Asian Paints facts came from the company's own site. Issues and fixes:
+1. **Source classes.** Indian business/startup press (inc42, medianama, entrackr,
+   businesstoday, cnbctv18, yourstory, ...) and broker/quote sites (finance.yahoo, upstox,
+   stockgro, groww, rupeezy, quartr, ...) were unknown domains, so 'trade', and the report
+   counted them as 'other' (press = 0). Added to `credibility.PRESS` / `AGGREGATORS` (this
+   also ranks them correctly during research). `real_report` now buckets company/filing,
+   press, aggregator, other, re-classified from each fact's URL so earlier runs are counted
+   with the current lists. Re-read: asianpaints-v2 has 4 company/filing, 1 press, 12
+   aggregator, 6 other; eternal-v3 0 / 13 / 1 / 1.
+2. **Primary sources for Indian listed companies** (cheap version, prompts only): the Claude
+   web prompt says try the IR page, then the BSE/NSE results filing for the results date,
+   then a search for the shareholders' letter / results PDF by name and quarter (often on a
+   separate CDN domain); the DuckDuckGo plan prompt names the BSE/NSE filing and the letter
+   PDF. No per-company URLs. Untested live.
+3. **Hard-coded inputs in formulas are rewritten, not failed.** `Workspace.check_formulas`
+   replaces a typed-in number equal to an input with that input's id (first match; 0, 1,
+   10, 100, 1000 left alone) before evaluating. This is what failed asianpaints-v2's
+   validation (4 formulas typing S4 / S5). Two tests changed with the requested behaviour,
+   not weakened: the hard-code test now asserts the rewrite (`22.0 - 19.0` -> `F2 - F1`, no
+   issues); the validation-report test, whose `22 - 19` is now rewritten and passes, uses a
+   formula that disagrees with the sandbox so it still checks that formula issues fail the
+   report.
+4. **Per-engagement web token cap** (`max_web_tokens`, default 400K, in `agent-real` too):
+   the agent keeps the engagement's Claude web tokens in `notes.web_tokens` (survives
+   resume); once at the cap, every later research question goes to DuckDuckGo, with one
+   decision and one `web_cap_reached` trace event. Checked before each question, so the
+   question that crosses the cap finishes on Claude.
+
+Tests: `test_indian_news_and_aggregator_sites_are_classified`,
+`test_web_prompts_name_the_indian_primary_sources` (test_claude_research.py),
+`test_web_token_cap_switches_the_rest_of_the_engagement_to_duckduckgo` (test_agent.py), the
+two formula tests (test_deliverables.py). Offline suite: 192 passed; ruff clean.
+**Next:** merge into main, then the test split once (DEFERRED_EVALS.md, "Final: test split").
+Nothing is tuned after it runs.

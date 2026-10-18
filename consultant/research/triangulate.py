@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from statistics import median
 
 from consultant.research.credibility import domain
-from consultant.research.extract import to_base
+from consultant.research.extract import period_key, to_base
 from consultant.research.fact_store import Fact
 
 
@@ -26,15 +26,6 @@ class Finding:
 
 def _key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", text.lower())
-
-
-def period_key(p: str) -> str:
-    """'FY2023-24', 'FY 24', '2023-24', 'fiscal 2024' -> '2024' (fiscal year end)."""
-    years = re.findall(r"(?:19|20)\d{2}|(?<!\d)\d{2}(?!\d)", p)
-    if not years:
-        return _key(p)
-    y = years[-1]
-    return y if len(y) == 4 else "20" + y
 
 
 def triangulate(facts: list[Fact], tol: float = 0.02) -> list[Finding]:

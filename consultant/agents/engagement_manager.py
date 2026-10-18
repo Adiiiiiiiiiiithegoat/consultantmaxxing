@@ -197,7 +197,8 @@ def evidence_text(ws: Workspace, verified_only: bool = False, limit: int = 60) -
     client = [f for f in facts if f.source_type == "client"]
     web = [f for f in facts if f.source_type != "client"][-limit:]
     rows = [f"F{f.id}: {f.claim if f.source_type == 'client' else f.claim[:220]} | "
-            f"value={f.value} {f.unit} | period={f.period} | source={f.source_type}"
+            f"value={f.value} {f.unit} | period={f.period}"
+            + (f" | basis={f.basis}" if f.basis else "") + f" | source={f.source_type}"
             for f in sorted(client + web, key=lambda f: f.id)]
     model = ws.state.notes.get("model", {}).get("id")
 

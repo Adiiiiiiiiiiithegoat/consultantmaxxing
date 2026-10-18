@@ -10,13 +10,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from consultant.llm import LLM, StructuredOutputError
+from consultant.llm import LLM, LLMError, QuotaExhausted, StructuredOutputError
+from consultant.research.claude_web import web_facts
 from consultant.research.credibility import classify, credibility, domain
 from consultant.research.estimate import Estimate, estimate
-from consultant.research.extract import extract_facts
+from consultant.research.extract import PageFact, extract_facts
 from consultant.research.fact_store import Fact, FactStore
 from consultant.research.triangulate import Finding, period_key, triangulate
-from consultant.research.web import Web
+from consultant.research.web import Page, Web
 from consultant.tracing import Budget, BudgetExceeded
 
 DEFAULT_CAPS = {"searches": 4, "pages": 8, "tokens": 30000}
@@ -61,16 +62,21 @@ class ResearchResult:
 PLAN_SYS = ("You are a research associate at a strategy consultancy. Write web search queries "
             "that will find authoritative sources (annual reports, regulators, government "
             "statistics, established business press) for the question. One query should find "
-            "the primary source's short results announcement (the company's results press "
-            "release, or the ministry/regulator's press note) rather than a full annual "
-            "report; another should find established business-press coverage of the figure. "
+            "the primary source: for a company's financials, the company's own results press "
+            "release, investor presentation, shareholder letter or annual report (name the "
+            "company, the document and the period; for a company listed in India, its BSE/NSE "
+            "results filing or shareholders' letter PDF); otherwise the ministry/regulator's "
+            "press note.Another should find established business-press coverage of the figure. "
             "Write plain keyword queries: no quotation marks and no site: operators.")
 GAP_SYS = ("Judge whether the facts found so far answer the research question directly "
            "(right entity, metric and period; a fact marked period=MISMATCH does not count). "
            "If not, propose ONE better plain keyword search query (no quotes, no site:).")
 BRIEF_SYS = ("Write a short research brief answering the question from the facts only. Cite "
-             "facts as [F<id>]. Prefer filings/government sources over press, press over "
-             "others. Use only facts for the entity, metric and period asked; facts marked "
+             "facts as [F<id>]. Prefer the company's own filings, results releases and "
+             "investor presentations (and government sources) over press, press over others. "
+             "For company financials use consolidated figures unless the question asks for "
+             "standalone, and say which basis the figure is. Use only facts for the entity, "
+             "metric and period asked; facts marked "
              "period=MISMATCH are a different year: never report them as the answer. If no "
              "fact matches, set value to null and say what is missing. When a quote is a "
              "table row, read the header to confirm the column year. If sources disagree, say "
@@ -95,6 +101,7 @@ def facts_table(facts: list[Fact], question: str = "") -> str:
         # (a quarter labelled as the year, a balance-sheet total labelled as profit)
         row = (f"[F{f.id}] {f.claim} | value={f.value} {f.unit} | "
                f"period={f.period}{period_flag(f, question)} | "
+               + (f"basis={f.basis} | " if f.basis else "") +
                f"{f.source_type} {domain(f.source_url)} \"{f.source_title[:70]}\" | "
                f"quote: \"{' '.join(f.quote.split())[:160]}\"")
         if f.header:
@@ -130,9 +137,15 @@ class ResearchAssociate:
     def __init__(self, llm: LLM, web: Web, store: FactStore, engagement_id: str,
                  caps: dict | None = None, role: str = "research_associate",
                  extractor_role: str = "extractor", allow_estimate: bool = True,
-                 as_of: str | None = None):
+                 as_of: str | None = None, backend: str = "ddg",
+                 web_role: str = "web_researcher"):
         """as_of (YYYY-MM-DD): backtest mode — only sources dated on/before it are read;
-        undated sources are skipped too, so nothing from after the outcome can leak in."""
+        undated sources are skipped too, so nothing from after the outcome can leak in.
+        backend: 'ddg' (DuckDuckGo + our fetcher and extractor) or 'claude' (Claude's own web
+        tools, research/claude_web.py, falling back to 'ddg' when it fails or finds nothing)."""
+        if backend not in ("ddg", "claude"):
+            raise ValueError(f"unknown research backend {backend!r} (ddg | claude)")
+        self.backend, self.web_role = backend, web_role
         self.llm, self.web, self.store = llm, web, store
         self.as_of = as_of
         self.engagement_id, self.caps = engagement_id, {**DEFAULT_CAPS, **(caps or {})}
@@ -143,14 +156,40 @@ class ResearchAssociate:
         return self.llm.structured(self.role, [{"role": "system", "content": system},
                                                {"role": "user", "content": user}], schema)
 
-    def research(self, question: str, hypothesis_id: str | None = None,
-                 context: str = "") -> ResearchResult:
-        budget = Budget(self.caps)
-        facts: list[Fact] = []
+    def _store(self, page: Page, pf: PageFact, hypothesis_id: str | None) -> Fact:
+        fact = Fact(engagement_id=self.engagement_id, source_url=page.url,
+                    source_title=page.title, source_date=page.date,
+                    source_type=classify(page.url), credibility=credibility(page.url),
+                    hypothesis_ids=[hypothesis_id] if hypothesis_id else [], **pf.model_dump())
+        fact.id = self.store.add(fact)
+        return fact
+
+    def _via_claude(self, question: str, context: str, hypothesis_id: str | None,
+                    budget: Budget, facts: list[Fact]) -> int:
+        """Facts from Claude's web research, appended to `facts`; returns the number rejected.
+        A failed call (error, usage limit, unreadable reply) leaves `facts` empty."""
+        try:
+            if self.web_role not in self.llm.cfg["roles"]:  # e.g. a Groq-only models file
+                raise LLMError(f"no '{self.web_role}' role in the models config")
+            found, rejected = web_facts(self.llm, self.web, question, context, self.web_role,
+                                        budget)
+        except (LLMError, QuotaExhausted) as e:
+            if self.llm.tracer:
+                self.llm.tracer.log("research_fallback", question=question, error=repr(e)[:300])
+            return 0
+        for page, pf in found:
+            if dated_ok(page.date, self.as_of):
+                facts.append(self._store(page, pf, hypothesis_id))
+        return rejected
+
+    def _search(self, question: str, context: str, hypothesis_id: str | None,
+                budget: Budget, facts: list[Fact]) -> int:
+        """DuckDuckGo + our fetcher and extractor; facts appended to `facts`, returns the
+        number rejected."""
         rejected = 0
-        with self.llm.scoped(budget):
-            plan = self._ask(PLAN_SYS, f"QUESTION: {question}\n{context}", SearchPlan)
-            queue, tried, seen = list(plan.queries[:3]), set(), set()
+        plan = self._ask(PLAN_SYS, f"QUESTION: {question}\n{context}", SearchPlan)
+        queue, tried, seen = list(plan.queries[:3]), set(), set()
+        try:  # the cap ends the search, never the caller: the brief is still written
             while queue and (budget.remaining("tokens") or 0) > BRIEF_RESERVE:
                 q = queue.pop(0)
                 if q in tried:
@@ -179,27 +218,40 @@ class ResearchAssociate:
                     found, rej = extract_facts(self.llm, page, question, self.extractor_role)
                     rejected += rej
                     for pf in found:
-                        fact = Fact(engagement_id=self.engagement_id, source_url=page.url,
-                                    source_title=page.title, source_date=page.date,
-                                    source_type=classify(page.url),
-                                    credibility=credibility(page.url),
-                                    hypothesis_ids=[hypothesis_id] if hypothesis_id else [],
-                                    **pf.model_dump())
-                        fact.id = self.store.add(fact)
-                        facts.append(fact)
-                if (budget.remaining("tokens") or 0) <= BRIEF_RESERVE:
-                    break
+                        facts.append(self._store(page, pf, hypothesis_id))
+                if (budget.remaining("tokens") or 0) <= 2 * BRIEF_RESERVE:
+                    break  # keep the gap check from eating the brief's reserve
                 table = facts_table(facts, question) or "(none yet)"
                 gap = self._ask(GAP_SYS, f"QUESTION: {question}\nQUERIES TRIED: {sorted(tried)}"
                                          f"\nFACTS:\n{table}", GapCheck)
-                usable = [f for f in facts if f.value is not None and not period_flag(f, question)]
+                usable = [f for f in facts
+                          if f.value is not None and not period_flag(f, question)]
                 if gap.answered and usable:  # never stop on 'answered' with nothing to cite
                     break
                 if gap.next_query:
                     queue.append(gap.next_query)
+        except BudgetExceeded:
+            pass
+        return rejected
+
+    def research(self, question: str, hypothesis_id: str | None = None,
+                 context: str = "") -> ResearchResult:
+        budget = Budget(self.caps)
+        facts: list[Fact] = []
+        rejected = 0
+        with self.llm.scoped(budget):
+            if self.backend == "claude":
+                rejected += self._via_claude(question, context, hypothesis_id, budget, facts)
+            if not facts:  # the default, or the fallback when Claude failed or found nothing
+                rejected += self._search(question, context, hypothesis_id, budget, facts)
             prompt = (f"QUESTION: {question}\nFACTS:\n"
                       f"{facts_table(facts, question) or '(none found)'}")
-            brief = self._ask(BRIEF_SYS, prompt, Brief)
+            try:
+                brief = self._ask(BRIEF_SYS, prompt, Brief)
+            except BudgetExceeded:  # out of tokens: the facts still go back, uncited
+                brief = Brief(answer="Research stopped at its budget cap before a brief was "
+                                     "written.", value=None, unit="", period="", fact_ids=[],
+                              confidence="low", gaps="research budget cap")
             if problem := brief_problem(brief, facts, question):
                 try:  # one corrective retry, then fail safe below
                     brief = self._ask(BRIEF_SYS, f"{prompt}\n\nYOUR PREVIOUS ANSWER WAS "

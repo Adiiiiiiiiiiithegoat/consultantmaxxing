@@ -152,19 +152,19 @@ def test_enumeration_only_skips_counting_sequences():
     assert unsupported_numbers("FY24 margin was 23", [9.0]) == ["23"]  # data still checked
 
 
-def test_formula_that_hardcodes_an_input_is_rejected(tmp_path):
+def test_formula_that_hardcodes_an_input_is_rewritten_to_reference_it(tmp_path):
     ws = workspace(tmp_path)
-    rec = ws.run_analysis("typed", "x", "RESULT = {'gap': 3, 'pct': 15.79}",
+    rec = ws.run_analysis("typed", "x", "RESULT = {'gap': 3, 'pct': 3 / 19 * 100}",
                           formulas=[{"name": "gap", "expression": "22.0 - 19.0"},
-                                    {"name": "pct", "expression": "gap / F1 * 100"}])
-    assert any("hard-codes 22.0; reference F2" in i for i in rec.formula_issues)
-    assert not any(i.startswith("pct: hard-codes") for i in rec.formula_issues)  # 100 is fine
+                                    {"name": "pct", "expression": "gap / 19 * 100"}])
+    assert [r["expression"] for r in rec.formulas] == ["F2 - F1", "gap / F1 * 100"]  # 100 kept
+    assert rec.formula_issues == []
 
 
-def test_validation_report_fails_on_non_live_formulas(tmp_path):
+def test_validation_report_fails_on_formula_issues(tmp_path):
     ws = workspace(tmp_path)
     ws.run_analysis("typed", "x", "RESULT = {'gap': 3}",
-                    formulas=[{"name": "gap", "expression": "22 - 19"}])
+                    formulas=[{"name": "gap", "expression": "F2 - 18"}])  # 4, sandbox gave 3
     render(ws, good_draft())
     report = json.loads((ws.dir / "deliverables/validation.json").read_text())
     assert not report["passed"] and report["formula_issues"]
@@ -343,7 +343,12 @@ def test_cited_fact_must_be_for_the_period_the_claim_states(tmp_path):
     assert not flags("FY24 gross margin 43.59%", fy24)[0]           # same year: fine
     assert flags("FY24 gross margin 43.59%", q4fy24)[0]             # quarter cited for year
     assert not flags("Q4 FY24 gross margin 43.59%", q4fy24)[0]      # quarter for quarter
-    assert not flags("Gross margin was 43.59%", q2026)[0]           # no period claimed
+    silent = flags("Gross margin was 43.59%", q2026)[0]             # no period claimed: reads
+    assert silent and "states no period" in silent[0]["detail"]     # as the question's FY24
+    assert not flags("Gross margin was 43.59%", fy24)[0]
+    assert not flags("Gross margin was 43.59%", q4fy24)[0]          # same year is enough
+    assert not flags("Gross margin was 43.59%", undated)[0]         # unknown period: no claim
+    assert not flags("Latest available (Jul 2026): gross margin 43.59%", q2026)[0]
     fy_label = fact(43.59, "Mar 2024", "Gross margin | Mar 2024 | 43.59%")
     assert not flags("FY24 gross margin 43.59%", fy_label)[0]       # 'Mar 2024' = FY24
     assert flags("FY2023-24 gross margin 43.59%", undated)[0]       # web fact, no period
@@ -396,3 +401,11 @@ def test_storyliner_is_told_to_calibrate_confidence():
     from consultant.agents.storyliner import STORY_SYS
     assert "low only when a specific missing fact would likely flip" in STORY_SYS
     assert "never in the prose the client reads" in STORY_SYS
+
+
+def test_list_outputs_of_an_analysis_are_citable():
+    """Gate 1: correct numbers held in a list in an analysis RESULT were removed as
+    unverified because lists were skipped."""
+    from consultant.deliverables.model_xlsx import _flatten
+    out = _flatten({"path": [5, 7.5, {"x": 1}], "cum": 2.5, "flag": True, "name": "y"})
+    assert out == {"path[0]": 5, "path[1]": 7.5, "path[2].x": 1, "cum": 2.5}
