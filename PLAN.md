@@ -333,7 +333,7 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Fix: a formula's typed-in input is rewritten to reference that input before validation
 - [x] Per-engagement web token cap (`max_web_tokens`, 400K), then DuckDuckGo for the rest, logged
 - [x] Merge `single-agent` into main
-- [ ] Test split once: agent (Opus, partner off) vs Sonnet baseline on the 15 test cases; no tuning after
+- [x] Test split once: agent (Opus, partner off) vs Sonnet baseline on the 15 test cases; no tuning after
 - [ ] Delete the legacy pipeline once the agent beats it
 
 ## 6. Later (not in this build)

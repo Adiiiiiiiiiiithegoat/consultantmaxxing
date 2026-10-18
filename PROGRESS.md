@@ -1182,3 +1182,29 @@ Tests: `test_indian_news_and_aggregator_sites_are_classified`,
 two formula tests (test_deliverables.py). Offline suite: 192 passed; ruff clean.
 **Next:** merge into main, then the test split once (DEFERRED_EVALS.md, "Final: test split").
 Nothing is tuned after it runs.
+
+### 2026-10-19: test split, final result (nothing is tuned on it)
+All 15 held-out test cases, judged by Opus, on `main` (ec4547c). Final.
+
+| | Agent (Opus, partner off) | Plain Sonnet | Plain Opus |
+|---|---|---|---|
+| overall | 3.42 | 3.21 | 3.44 |
+| scoping | 3.80 | 3.40 | 3.73 |
+| structure | 3.40 | 2.87 | 3.27 |
+| hypotheses | 3.07 | 2.27 | 2.67 |
+| key insight | 2.67 | 2.67 | 3.27 |
+| maths | 4.00 | 3.47 | 3.67 |
+| evidence | 3.00 | 2.67 | 2.87 |
+| recommendation | 2.87 | 2.93 | 3.33 |
+| communication | 3.67 | 3.93 | 4.00 |
+| efficiency | 4.33 | 4.67 | 4.20 |
+
+- Phase 7 gate against plain Sonnet: aggregate won (3.42 vs 3.21) but 5 of 9 dimensions
+  (needs 6): **FAIL** as written.
+- Against plain Opus (3.44) the agent is 0.02 behind overall. It beats plain Opus on
+  structure, hypotheses, maths and evidence, but loses on key insight (2.67 vs 3.27) and
+  recommendation (2.87 vs 3.33).
+- Runs: `eval_results/agent-test`, `baseline-test`, `baseline-opus-test`; report with the
+  per-case table in `eval_results/EVAL_REPORT-test.md` (gitignored: it names the cases).
+- The test split is now spent. Follow-up work (branch `insight`) uses only unused train
+  cases, split into a development and a confirmation set.
