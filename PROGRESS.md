@@ -1208,3 +1208,70 @@ All 15 held-out test cases, judged by Opus, on `main` (ec4547c). Final.
   per-case table in `eval_results/EVAL_REPORT-test.md` (gitignored: it names the cases).
 - The test split is now spent. Follow-up work (branch `insight`) uses only unused train
   cases, split into a development and a confirmation set.
+
+### 2026-10-19: insight variants built (branch `insight`, offline only)
+The agent trails plain Opus on key insight and recommendation. Four variants, each behind a
+budget-profile flag; the default `agent` profile is unchanged (its tests are unchanged).
+- **Dev/confirm split** (`extract.dev_split`, `python -m consultant.knowledge.extract
+  devsplit`): the 25 train cases after p081 (not used while building the agent, none in the
+  test split), shuffled with a fixed seed (20261019): 15 development, 10 confirmation.
+  Written once to `data/derived/cases/{dev,confirm}/` and `dev_split.json` (gitignored);
+  the command refuses to redraw it.
+- **V1 think then verify** (`agent-v1`, `first_answers: 1`): the plain baseline (same prompt
+  and role as the Opus baseline) answers first through the agent's interviewer; its interview
+  becomes client facts and its answer a FIRST_ANSWER entry in the agent's log; the system
+  prompt tells the agent to treat its claims as hypotheses, gather data, analyse, attach
+  evidence, correct errors and keep the insight and recommendation unless the evidence
+  contradicts them. Write-up, validator and repair unchanged. Design choice: the verify step
+  has its own cap of 4 questions, counted after the first answer (the first answer keeps
+  the baseline's 8), so the judge's transcript can hold up to 12.
+- **V2 no playbooks** (`agent-v2`, `playbooks: false`): same tools and templates.
+- **V3 best of 3 then verify** (`agent-v3`, `first_answers: 3`): three independent first
+  answers (sample 1 may reuse the cache, samples 2-3 are uncached), each with its own
+  interview; a selector call (agent role) picks the most specific, non-obvious insight with
+  an actionable recommendation; the chosen interview is the judge's transcript (the other two
+  count only in tokens); then V1's verify step.
+- **V4 so-what check** (`agent-v4`, `so_what: true`): the first time the agent finishes, one
+  call answers the non-obvious driver, what a senior partner would say is missing, and
+  whether the recommendation is actionable on Monday; that goes into the log and the agent
+  may act on it before finishing again.
+- **Launcher** `consultant/evals/variants.py`: runs agent, plain Opus, V1-V4 on dev in order
+  and prints one comparison table; refuses to start unless the baseline role is Opus. Command
+  in DEFERRED_EVALS.md (last section). Not run.
+
+Tests: `tests/test_agent.py` (V1 seeding, cap, cache reuse and resume; V3 sampling and pick;
+V2 prompt; V4 one check then the revised answer; the table), `tests/test_extract.py` (split
+fixed, disjoint, only unused train cases). Offline suite: 198 passed; ruff clean.
+**Untested live:** all four variants.
+
+### 2026-10-31: insight variants on the development set: the default agent stays
+All 6 runs on the 15 development cases, judged by Opus, at 623bfd3. Runs:
+`eval_results/{agent,opus,v1,v2,v3,v4}-dev`.
+
+| | Agent | Plain Opus | V1 | V2 | V3 | V4 |
+|---|---|---|---|---|---|---|
+| overall | 3.65 | 3.34 | 3.45 | 3.39 | 3.58 | 3.64 |
+| scoping | 3.93 | 3.67 | 3.73 | 3.60 | 3.73 | 3.93 |
+| structure | 3.60 | 3.20 | 3.47 | 3.33 | 3.73 | 3.67 |
+| hypotheses | 3.13 | 2.53 | 3.00 | 2.67 | 3.07 | 3.20 |
+| key insight | 3.13 | 2.80 | 2.80 | 2.47 | 3.27 | 3.27 |
+| maths | 4.07 | 3.93 | 4.07 | 4.07 | 4.00 | 4.13 |
+| evidence | 3.20 | 2.53 | 3.13 | 3.13 | 3.33 | 3.40 |
+| recommendation | 3.67 | 3.27 | 3.27 | 3.33 | 3.73 | 3.47 |
+| communication | 3.67 | 3.87 | 3.40 | 3.80 | 3.33 | 3.60 |
+| efficiency | 4.47 | 4.27 | 4.20 | 4.13 | 4.00 | 4.07 |
+
+- **Decision, by the pre-set rule:** the current default agent wins. It beats plain Opus
+  overall, has the higher key insight (3.13 vs 2.80) and keeps the maths and evidence lead.
+  The default is unchanged; V1-V4 stay behind their flags.
+- **V2 (no playbooks) is the worst agent run** (3.39) and the lowest of all six on key insight
+  (2.47), so the playbooks help on this set. Plain Opus is lower overall (3.34).
+- **V1 did not beat the agent** (3.45), and it only ties plain Opus on key insight.
+- V3 and V4 score above the agent on key insight (3.27 vs 3.13). V4 is 0.015 behind overall,
+  2 rubric points in 135, so the agent and V4 are level on this set. Neither is adopted.
+- **Limit on these numbers:** the playbooks were mined from the 43 train cases (Phase 4), which
+  include all 25 development and confirmation cases. These cases were never run while
+  building the agent, but the agent's playbooks have seen them and plain Opus has not, so
+  this can favour the agent and it can inflate what V2 shows about the playbooks. Only the
+  test split is held out from the playbooks; there the agent was level with plain Opus
+  (3.42 vs 3.44) and lost key insight (2.67 vs 3.27).
