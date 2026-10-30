@@ -347,8 +347,11 @@ the default agent is unchanged.
 - [x] One resumable launcher on dev with the comparison table (`consultant.evals.variants`)
 - [x] Run agent, plain Opus, V1-V4 on the 15 dev cases (user-run)
 - [x] Pick on dev: the default agent stays (3.65 vs plain Opus 3.34); V1-V4 stay behind flags
-- [x] Confirmation command with three agent vs plain Opus tables (`consultant.evals.confirm`)
-- [ ] Confirm the default agent vs plain Opus once on the 10 confirmation cases (user-run); no tuning after
+- [x] Found: `skills/` was mined from the 25 dev/confirm cases, so the dev results are contaminated
+- [x] Clean playbooks in `skills_clean/` from the other 18 train cases (profile `agent-clean`)
+- [x] Leakage tests: provenance of every frequency, no phrase only found in the 25
+- [x] Launcher with five tables (`consultant.evals.confirm`)
+- [ ] Run agent-clean on the 25 and plain Opus on the 10 (user-run); no tuning after
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

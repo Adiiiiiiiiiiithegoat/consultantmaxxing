@@ -95,7 +95,9 @@ PICK = ("Below are several answers to the same client case, each written after i
         "and an actionable recommendation.")
 
 
-def system_prompt(mode: str, playbooks_on: bool = True, verify: bool = False) -> str:
+def system_prompt(mode: str, playbooks_on: bool | str = True, verify: bool = False) -> str:
+    """`playbooks_on`: False = none, "clean" = skills_clean/, otherwise skills/."""
+    root = playbooks.CLEAN if playbooks_on == "clean" else playbooks.SKILLS
     if mode == "case":
         head = "You are a management consultant solving a case interview."
         actions = ["ask", "analyse", "research", "finish"]
@@ -112,8 +114,7 @@ def system_prompt(mode: str, playbooks_on: bool = True, verify: bool = False) ->
             + "analyses and research questions." + (f" {VERIFY}" if verify else "")
             + "\n\n" + TEMPLATES_DOC
             + ("\n\nPLAYBOOKS (the firm's methods):\n\n"
-               + "\n\n".join(playbooks.load(f.stem)
-                             for f in sorted(playbooks.SKILLS.glob("*.md")))
+               + "\n\n".join(playbooks.load(f.stem, root) for f in sorted(root.glob("*.md")))
                if playbooks_on else ""))
 
 

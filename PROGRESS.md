@@ -1245,6 +1245,7 @@ fixed, disjoint, only unused train cases). Offline suite: 198 passed; ruff clean
 **Untested live:** all four variants.
 
 ### 2026-10-31: insight variants on the development set: the default agent stays
+**Contaminated: see the leakage finding below before using these numbers.**
 All 6 runs on the 15 development cases, judged by Opus, at 623bfd3. Runs:
 `eval_results/{agent,opus,v1,v2,v3,v4}-dev`.
 
@@ -1276,12 +1277,77 @@ All 6 runs on the 15 development cases, judged by Opus, at 623bfd3. Runs:
   test split is held out from the playbooks; there the agent was level with plain Opus
   (3.42 vs 3.44) and lost key insight (2.67 vs 3.27).
 
-### 2026-10-31: confirmation command built (branch `confirmation`, offline only)
-`consultant/evals/confirm.py` runs exactly two runs on the 10 confirmation cases, `agent-confirm`
-(default profile) and `opus-confirm`, then prints the three agent vs plain Opus tables. Command in
-DEFERRED_EVALS.md (last section). Not run. Nothing is tuned after it. The tables print the
-playbook limit recorded above, so the 25 train-split cases are not read as held out.
+### 2026-10-31: playbook leakage found; clean playbooks built (branch `confirmation`, offline only)
+**Finding.** The playbooks in `skills/` were mined from all 43 train cases (Phase 4). The 25
+development and confirmation cases are all in that set: they were never run while building the
+agent, but its playbooks had already seen them. Plain Opus had not.
+- **The development results above are contaminated**, including the agent's lead over plain Opus
+  (3.65 vs 3.34) and the decision that rested on it.
+- **The V2 "playbooks help" conclusion is contaminated too.** V2 removed playbooks mined from the
+  cases it was scored on, so it says nothing about how they help on new cases.
+- **The test split is the only clean comparison so far** (agent 3.42, plain Opus 3.44; key
+  insight 2.67 vs 3.27). Those 15 cases were outside the mining. The confirmation run planned
+  earlier was cancelled before it started, because it would have had the same flaw.
+- Same-type check, no new calls: on the test split's 11 non-profitability cases the agent scores
+  3.46 vs 3.55 (insight 2.64 vs 3.27); on the development 15, all non-profitability, 3.65 vs 3.34
+  (insight 3.13 vs 2.80). This fits leakage but doesn't prove it: plain Opus also moved between
+  the sets (3.55 vs 3.34), so they differ in difficulty as well.
 
-Tests: `tests/test_agent.py` (pooled means, case wins and ties; exactly the two runs on `confirm`;
-no table after a stop; refuses a wrong model file, a mismatch with `dev_split.json`, or missing
-earlier runs).
+**Built: `skills_clean/`, selected by profile `agent-clean` (`playbooks: clean`).** `skills/` and
+the default agent are unchanged. There was never a mining script; Phase 4 mined by hand, and so
+did this. Only 18 train cases remain, and they are not spread evenly across types:
+
+| Type | Mining cases: `skills/` | Mining cases: `skills_clean/` | In the 25 |
+|---|---|---|---|
+| profitability | 13 | 13 | 0 |
+| market entry | 7 | 2 | 5 |
+| growth | 6 | 1 | 5 |
+| unconventional | 6 | 2 | 4 |
+| guesstimate | 6 | 0 | 6 |
+| pricing | 4 | 0 | 4 |
+| M&A / PE | 1 | 0 | 1 |
+
+- **Profitability and the 4 cross-cutting skills are byte-identical.** Every profitability
+  frequency traces to the same 13 cases, so there was nothing to remove. The cross-cutting skills
+  trace to the Bridgeway guide or general method, not to a case.
+- **Pricing, M&A and guesstimate have no clean case**, so they hold general method only, with the
+  same sections and no frequencies. Each says so.
+- The six rewritten playbooks were written before their old versions were opened. They are about
+  25% longer than the old ones; the system prompt grows 5%.
+
+**What the 25 cases contributed (now gone from the mined patterns):**
+- **Market entry:** entry mode as the deciding factor, partner or acquire when a capability or
+  local presence is missing (4/7); the payback or capturable-share test against the objective's
+  horizon (3/7). Traps: undefined horizon, assuming capabilities the client lacks. Also the
+  shortcuts for an already-decided entry and for a new product to existing customers.
+- **Growth:** funnel or customer-journey bottleneck (3/6), so also "stagnation in disguise"; mix
+  shift toward a better segment; acquisition x activation x retention; organic vs inorganic. Trap:
+  a target the market size can't support. Decomposing the metric survives, with no frequency.
+- **Unconventional:** process or journey map exposing the bottleneck (3/6, the largest pattern);
+  constraint puzzles with an exact answer (1/6). Traps: contractual or partner-side causes, not
+  stepping into the user's shoes. Expected value and the even-spread pattern survive.
+- **Pricing:** cost-plus with investment recovery (2/4); value-based premium capped by substitutes
+  (1/4); a price rise that kills growth (1/4). Traps: recovery over an arbitrary period, capacity
+  when spreading fixed costs, the customer's full cost of the alternative. Three anchors and
+  volume response survive as general method.
+- **Guesstimate:** segmenting by income and age (3/6) and supply-side capacity (2/6) survive only as
+  general method; re-scoping what actually consumes the item (1/6) is gone. Traps gone: peak vs
+  off-peak, stock vs flow.
+- **M&A / PE:** a supply constraint deciding attractiveness rather than demand.
+
+**Limits on what the next run can show:**
+- Original agent vs agent-clean is an upper bound on leakage, not a pure measure. It also counts
+  the type knowledge lost with the 25 mining cases, and the rewrite itself.
+- agent-clean is a handicapped agent on these 25: thin or empty playbooks for exactly their types.
+  A loss to plain Opus there would not show that a fully mined agent loses on new cases.
+- The 40 pool two playbook sets: `skills_clean/` on the 25 and `skills/` on the test split.
+
+**Leakage tests** (`tests/test_knowledge.py`): `PROVENANCE.json` lists the cases behind every
+frequency and must equal the train cases minus development, confirmation and test; each count must
+match its listed cases. No 4-word run in `skills_clean/` occurs only in the 25 cases, while the same
+check finds some in `skills/`, so it can detect them. This is strong evidence, not proof: a hand
+paraphrase could pass, and the author (Claude) kept this clean by order of reading.
+
+**Launcher** `consultant/evals/confirm.py`: agent-clean on the 25, plain Opus on the 10
+(`opus-dev` covers the 15), then five tables. Command in DEFERRED_EVALS.md (last section). Not run.
+Offline suite: 207 passed; ruff clean. **Untested live:** `agent-clean`.
