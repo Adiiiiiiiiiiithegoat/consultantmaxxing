@@ -1313,7 +1313,7 @@ did this. Only 18 train cases remain, and they are not spread evenly across type
 - **Pricing, M&A and guesstimate have no clean case**, so they hold general method only, with the
   same sections and no frequencies. Each says so.
 - The six rewritten playbooks were written before their old versions were opened. They are about
-  25% longer than the old ones; the system prompt grows 5%.
+  30% longer than the old ones (2,170 words vs 1,680); the system prompt grows 5%.
 
 **What the 25 cases contributed (now gone from the mined patterns):**
 - **Market entry:** entry mode as the deciding factor, partner or acquire when a capability or
