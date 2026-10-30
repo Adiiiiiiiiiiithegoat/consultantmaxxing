@@ -255,7 +255,7 @@ Partial on 2026-10-13: run 1 reached the partner review (bugs found and fixed); 
 the daily quota. Finish it with
 `cd D:/Projects/consultantmaxxing-smoke && CONSULTANT_MODELS_FILE=models.small.yaml uv run consult resume smoke-asianpaints-2`.
 
-## Insight variants on the development set (branch `insight`)
+## Insight variants on the development set (done 2026-10-31; results in PROGRESS.md)
 The current agent, plain Opus and V1-V4 on the 15 development cases (train cases after p081,
 not in the test split, `data/derived/cases/dev_split.json`), judged by Opus. Resumable:
 rerun the same line after any stop; finished cases are skipped. Plain Opus runs before V1

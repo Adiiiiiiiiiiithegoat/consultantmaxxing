@@ -1243,3 +1243,35 @@ Tests: `tests/test_agent.py` (V1 seeding, cap, cache reuse and resume; V3 sampli
 V2 prompt; V4 one check then the revised answer; the table), `tests/test_extract.py` (split
 fixed, disjoint, only unused train cases). Offline suite: 198 passed; ruff clean.
 **Untested live:** all four variants.
+
+### 2026-10-31: insight variants on the development set: the default agent stays
+All 6 runs on the 15 development cases, judged by Opus, at 623bfd3. Runs:
+`eval_results/{agent,opus,v1,v2,v3,v4}-dev`.
+
+| | Agent | Plain Opus | V1 | V2 | V3 | V4 |
+|---|---|---|---|---|---|---|
+| overall | 3.65 | 3.34 | 3.45 | 3.39 | 3.58 | 3.64 |
+| scoping | 3.93 | 3.67 | 3.73 | 3.60 | 3.73 | 3.93 |
+| structure | 3.60 | 3.20 | 3.47 | 3.33 | 3.73 | 3.67 |
+| hypotheses | 3.13 | 2.53 | 3.00 | 2.67 | 3.07 | 3.20 |
+| key insight | 3.13 | 2.80 | 2.80 | 2.47 | 3.27 | 3.27 |
+| maths | 4.07 | 3.93 | 4.07 | 4.07 | 4.00 | 4.13 |
+| evidence | 3.20 | 2.53 | 3.13 | 3.13 | 3.33 | 3.40 |
+| recommendation | 3.67 | 3.27 | 3.27 | 3.33 | 3.73 | 3.47 |
+| communication | 3.67 | 3.87 | 3.40 | 3.80 | 3.33 | 3.60 |
+| efficiency | 4.47 | 4.27 | 4.20 | 4.13 | 4.00 | 4.07 |
+
+- **Decision, by the pre-set rule:** the current default agent wins. It beats plain Opus
+  overall, has the higher key insight (3.13 vs 2.80) and keeps the maths and evidence lead.
+  The default is unchanged; V1-V4 stay behind their flags.
+- **V2 (no playbooks) is the worst agent run** (3.39) and the lowest of all six on key insight
+  (2.47), so the playbooks help on this set. Plain Opus is lower overall (3.34).
+- **V1 did not beat the agent** (3.45), and it only ties plain Opus on key insight.
+- V3 and V4 score above the agent on key insight (3.27 vs 3.13). V4 is 0.015 behind overall,
+  2 rubric points in 135, so the agent and V4 are level on this set. Neither is adopted.
+- **Limit on these numbers:** the playbooks were mined from the 43 train cases (Phase 4), which
+  include all 25 development and confirmation cases. These cases were never run while
+  building the agent, but the agent's playbooks have seen them and plain Opus has not, so
+  this can favour the agent and it can inflate what V2 shows about the playbooks. Only the
+  test split is held out from the playbooks; there the agent was level with plain Opus
+  (3.42 vs 3.44) and lost key insight (2.67 vs 3.27).

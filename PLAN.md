@@ -345,8 +345,9 @@ the default agent is unchanged.
 - [x] V3 best of 3 plain Opus answers, a selector picks one, then V1's verify (`agent-v3`)
 - [x] V4 "so what?" check before finishing (`agent-v4`)
 - [x] One resumable launcher on dev with the comparison table (`consultant.evals.variants`)
-- [ ] Run agent, plain Opus, V1-V4 on the 15 dev cases (user-run)
-- [ ] Pick the best variant on dev; confirm it once on the 10 confirmation cases
+- [x] Run agent, plain Opus, V1-V4 on the 15 dev cases (user-run)
+- [x] Pick on dev: the default agent stays (3.65 vs plain Opus 3.34); V1-V4 stay behind flags
+- [ ] Confirm the default agent vs plain Opus once on the 10 confirmation cases (user-run); no tuning after
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain
