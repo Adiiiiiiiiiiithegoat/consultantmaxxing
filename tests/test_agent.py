@@ -374,3 +374,113 @@ def test_variants_table_has_one_column_per_run(tmp_path, monkeypatch):
     assert "| overall | 3.00 | 4.00 | – |" in t and "| cases | 2 | 2 | 0 |" in t
     assert all(n in [r for r, _ in variants.RUNS] for n in ("agent-dev", "v4-dev"))
     assert variants.SPLIT == "dev"                               # never the confirmation set
+
+
+def _confirm_results(root, names_scores, cases):
+    import json
+
+    from consultant.evals.judge import RUBRIC
+    for name, score in names_scores:
+        (root / name).mkdir()
+        for c, s in zip(cases, score, strict=True):
+            (root / name / f"{c}.json").write_text(json.dumps(
+                {"scores": dict.fromkeys(RUBRIC, s), "overall": s}))
+
+
+def test_confirm_tables_pool_the_sets_and_count_case_wins(tmp_path, monkeypatch):
+    import pytest
+
+    from consultant.evals import baseline, confirm
+    monkeypatch.setattr(baseline, "RESULTS", tmp_path)
+    _confirm_results(tmp_path, [("a", [4, 3, 2]), ("o", [3, 3, 4])], ["c1", "c2", "c3"])
+    _confirm_results(tmp_path, [("a2", [5]), ("o2", [1])], ["c4"])
+    t = confirm.table("One", 3, [("a", "o")])
+    assert "| overall | 3.00 | 3.33 | 1 | 1 | 1 |" in t
+    assert "| key_insight | 3.00 | 3.33 | 1 | 1 | 1 |" in t
+    pool = confirm.table("Pool", 4, [("a", "o"), ("a2", "o2")])
+    assert "| overall | 3.50 | 2.75 | 2 | 1 | 1 |" in pool
+    with pytest.raises(SystemExit, match="expected 5 cases"):      # never a partial table
+        confirm.table("Short", 5, [("a", "o")])
+    (tmp_path / "o" / "c3.json").unlink()
+    with pytest.raises(SystemExit, match="different cases"):       # paired cases only
+        confirm.table("Unpaired", 3, [("a", "o")])
+
+
+def test_confirm_runs_only_the_agent_and_plain_opus_on_the_confirmation_set(tmp_path, monkeypatch,
+                                                                            capsys):
+    import json
+    import types
+
+    import pytest
+
+    from consultant.evals import baseline, confirm, run_system
+    monkeypatch.setattr(baseline, "RESULTS", tmp_path)
+    monkeypatch.setattr(confirm, "CASES", tmp_path)
+    monkeypatch.setattr(confirm, "load_cases", lambda s: [types.SimpleNamespace(id=f"{s}{i}")
+                                                          for i in range(10)])
+    monkeypatch.setattr(confirm, "models_config", lambda: {"roles": dict.fromkeys(
+        ("agent", "baseline", "judge"), {"model": "claude_cli/opus"})})
+    (tmp_path / "dev_split.json").write_text(json.dumps(
+        {"confirm": [f"confirm{i}" for i in range(10)]}))
+    ids = {"agent-dev": range(15), "opus-dev": range(15), "agent-test": range(15, 30),
+           "baseline-opus-test": range(15, 30)}
+    for name, r in ids.items():
+        _confirm_results(tmp_path, [(name, [3] * len(r))], [f"c{i}" for i in r])
+    calls = []
+
+    def fake_system(split, n, name, prof):
+        calls.append((split, n, name, prof))
+        _confirm_results(tmp_path, [(name, [4] * 10)], [f"confirm{i}" for i in range(10)])
+        return {"done": 10, "total": 10}
+
+    def fake_baseline(split, name):
+        calls.append((split, name))
+        return {"cases_done": 3, "cases_total": 10}             # a stop: no tables, rerun
+
+    monkeypatch.setattr(run_system, "run_cases", fake_system)
+    monkeypatch.setattr(baseline, "run", fake_baseline)
+    with pytest.raises(SystemExit, match="rerun the same command"):
+        confirm.main()
+    assert calls == [("confirm", None, "agent-confirm", "agent"), ("confirm", "opus-confirm")]
+    assert "###" not in capsys.readouterr().out
+
+    def finished_baseline(split, name):
+        _confirm_results(tmp_path, [(name, [2] * 10)], [f"confirm{i}" for i in range(10)])
+        return {"cases_done": 10, "cases_total": 10}
+
+    monkeypatch.setattr(baseline, "run", finished_baseline)
+    monkeypatch.setattr(run_system, "run_cases", lambda *a: {"done": 10, "total": 10})
+    confirm.main()
+    out = capsys.readouterr().out
+    assert "### Confirmation 10" in out and "### All 40 unseen cases" in out
+    assert "| overall | 4.00 | 2.00 | 10 | 0 | 0 |" in out        # the confirmation table
+    assert "| overall | 3.40 | 2.60 | 10 | 0 | 15 |" in out       # 15 dev + 10 confirm
+    assert "| overall | 3.25 | 2.75 | 10 | 0 | 30 |" in out       # all 40
+    assert "held out" in out
+
+
+def test_confirm_refuses_to_start_when_a_table_could_not_be_built(tmp_path, monkeypatch):
+    import json
+    import types
+
+    import pytest
+
+    from consultant.evals import baseline, confirm, run_system
+    monkeypatch.setattr(baseline, "RESULTS", tmp_path)
+    monkeypatch.setattr(confirm, "CASES", tmp_path)
+    monkeypatch.setattr(confirm, "models_config", lambda: {"roles": dict.fromkeys(
+        ("agent", "baseline", "judge"), {"model": "claude_cli/opus"})})
+    monkeypatch.setattr(confirm, "load_cases", lambda s: [types.SimpleNamespace(id="c1")])
+    monkeypatch.setattr(run_system, "run_cases", lambda *a: pytest.fail("spent calls"))
+    (tmp_path / "dev_split.json").write_text(json.dumps({"confirm": ["other"]}))
+    with pytest.raises(SystemExit, match="does not match"):
+        confirm.main()
+    (tmp_path / "dev_split.json").write_text(json.dumps({"confirm": ["c1"]}))
+    for name in ("agent-dev", "opus-dev", "agent-test", "baseline-opus-test"):
+        (tmp_path / name).mkdir()
+    with pytest.raises(SystemExit, match="expected 30 cases"):
+        confirm.main()
+    monkeypatch.setattr(confirm, "models_config", lambda: {"roles": dict.fromkeys(
+        ("agent", "baseline", "judge"), {"model": "claude_cli/sonnet"})})
+    with pytest.raises(SystemExit, match="CONSULTANT_MODELS_FILE"):
+        confirm.main()

@@ -267,3 +267,17 @@ cd D:\Projects\consultantmaxxing; git checkout insight; $env:CONSULTANT_MODELS_F
 Prints one table: each dimension and overall for agent, plain Opus, V1, V2, V3, V4.
 Expected time: roughly 6 test-split runs' worth of calls on 15 cases (agent-like runs about
 an hour each; V3 adds two uncached plain answers per case).
+
+## Confirmation: default agent vs plain Opus (branch `confirmation`)
+The default agent and plain Opus on the 10 confirmation cases (`data/derived/cases/dev_split.json`),
+same judge (Opus). Run once; nothing is tuned after it. Resumable: rerun the same line after any
+stop; finished cases are skipped.
+```
+cd D:\Projects\consultantmaxxing; git checkout confirmation; $env:CONSULTANT_MODELS_FILE="models.claude-opus-agent.yaml"; uv run python -m consultant.evals.confirm
+```
+Prints three agent vs plain Opus tables (per-dimension means; agent wins, Opus wins and ties per
+case): confirmation 10, development 15 + confirmation 10, all 40 (adding `agent-test` and
+`baseline-opus-test`). It refuses to start unless the agent, baseline and judge roles are on Opus
+and the earlier runs are complete, and prints no table until every case is scored.
+Expected time: about 40 minutes for the agent, scaled from about an hour per 15 cases; plain Opus is
+shorter.

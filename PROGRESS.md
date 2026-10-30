@@ -1275,3 +1275,13 @@ All 6 runs on the 15 development cases, judged by Opus, at 623bfd3. Runs:
   this can favour the agent and it can inflate what V2 shows about the playbooks. Only the
   test split is held out from the playbooks; there the agent was level with plain Opus
   (3.42 vs 3.44) and lost key insight (2.67 vs 3.27).
+
+### 2026-10-31: confirmation command built (branch `confirmation`, offline only)
+`consultant/evals/confirm.py` runs exactly two runs on the 10 confirmation cases, `agent-confirm`
+(default profile) and `opus-confirm`, then prints the three agent vs plain Opus tables. Command in
+DEFERRED_EVALS.md (last section). Not run. Nothing is tuned after it. The tables print the
+playbook limit recorded above, so the 25 train-split cases are not read as held out.
+
+Tests: `tests/test_agent.py` (pooled means, case wins and ties; exactly the two runs on `confirm`;
+no table after a stop; refuses a wrong model file, a mismatch with `dev_split.json`, or missing
+earlier runs).
