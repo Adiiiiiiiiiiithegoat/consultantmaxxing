@@ -47,7 +47,7 @@ Re-run after changing the index: `uv run pytest tests/test_knowledge.py`.
 | 5.1 | 3 train cases end-to-end in case mode | `uv run python -m consultant.evals.run_system cases --split train --n 3 --name system-train` | all 3 complete within budget (`within_budget` = 3), all artefacts in each workspace |
 | 5.2 | Partner catches seeded flaws | `uv run python -m consultant.evals.partner_eval` | all 5 caught as blocking (named kind, major/critical) and the clean draft approved (comments allowed); `pass` in the output checks both |
 | 5.3 | One real-mode run on a simple public-company question | `uv run python -m consultant.evals.run_system real "Why did Asian Paints' margins change in FY24?"` | completes; deliverables written; facts verified |
-| 5.4 | Token actuals | `uv run python -m consultant.evals.token_estimate --traces eval-system-train` | replace the PROGRESS.md estimate |
+| 5.4 | Token actuals | printed per model at the end of every `consult new` / eval run (tracer usage) | replace the PROGRESS.md estimate |
 
 Use a 5-case **train** subset (`--n 5`) for iteration; never iterate on the test split.
 
@@ -149,8 +149,8 @@ margin, the rebuild uses Opus for the agent.
 baseline 3.28 (untouched 12: 3.37 vs 3.26). The rebuild uses Opus for the agent.
 
 **Single agent (PLAN.md 5b, branch `single-agent`).** `consult eval system` now runs the agent
-(`consultant/agent.py`); the commands above that ran the old pipeline need `--legacy` to
-reproduce. Run the gates in this order, each line in a plain PowerShell terminal; each is
+(`consultant/agent.py`); the commands above ran the old pipeline, deleted 2026-12-12
+(check out a commit before that to reproduce them). Run the gates in this order, each line in a plain PowerShell terminal; each is
 resumable (rerun the same line after any stop; finished cases are skipped).
 
 *Gate 1: no regression from wrapping C into the product (18 train cases).* C with Opus has only

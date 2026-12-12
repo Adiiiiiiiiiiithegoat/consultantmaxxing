@@ -49,7 +49,6 @@ Local extractor model (optional, ~2.5GB; falls back to Groq if absent):
 ```bash
 uv run consult new "Why did Asian Paints' EBITDA margin change in FY24, and what should it do?"
 uv run consult new "..." --profile agent-partner   # with a partner review of the draft
-uv run consult new "..." --legacy                   # the old multi-agent pipeline
 uv run consult list                             # engagements and their progress
 uv run consult resume <engagement-id>           # continue after a stop
 uv run consult ui                               # dashboard: the agent's work, facts, deliverables
@@ -60,8 +59,7 @@ fact stored with its URL and quote), runs an analysis in the sandbox, or finishe
 answer is written up citing those facts, analyses and labelled estimates; a validator checks
 every number and any it can't trace is removed and listed. With Claude
 (`CONSULTANT_MODELS_FILE=models.claude.yaml`) the agent runs on Opus;
-`models.claude-sonnet.yaml` is the cheaper Sonnet mode. The legacy pipeline (`--legacy`)
-also has interactive checkpoints after scoping and after the hypotheses. Output goes to
+`models.claude-sonnet.yaml` is the cheaper Sonnet mode. Output goes to
 `engagements/<id>/deliverables/`. Every step is saved, so a crash, Ctrl-C or exhausted
 quota loses nothing: `consult resume` picks up where it stopped.
 
@@ -78,7 +76,7 @@ A run that hits a cap still delivers, with the unresolved points listed as open 
 ## Models: swapping providers
 
 Code never names a model; it asks for a **role**. `config/models.yaml` maps roles
-(engagement_manager, research_associate, analyst, storyliner, partner, extractor, judge,
+(agent, research_associate, storyliner, partner, extractor, judge,
 interviewer, baseline) to `provider/model` plus parameters, and lists per-model rate limits.
 All providers are reached through the OpenAI-compatible API, so switching is config only:
 
@@ -88,7 +86,7 @@ providers:
 models:
   anthropic/claude-sonnet-5-5: {rpm: 50, tpm: 400000}
 roles:
-  engagement_manager:
+  agent:
     model: anthropic/claude-sonnet-5-5
     params: {temperature: 0.3, max_tokens: 4000}
 ```

@@ -1,13 +1,9 @@
-"""Offline wiring of the three ablation variants (A: Opus brain, B: single-brain synthesis,
+"""Offline wiring of the ablation variants still in the code (A: Opus brain config,
 C: baseline+) and the side-by-side report. Fictional bakery case, scripted LLM."""
 
-from consultant.agents.engagement_manager import Engagement
 from consultant.config import load_yaml, models_config
 from consultant.evals import baseline, report
 from consultant.evals.judge import RUBRIC
-from consultant.evals.simulator import Interviewer
-from consultant.knowledge.retrieval import Retriever
-from consultant.workspace import Workspace
 from tests.test_engagement import ScriptedLLM
 from tests.test_simulator import BAKERY
 
@@ -24,54 +20,6 @@ def test_a_opus_brain_changes_only_the_manager_and_storyliner(monkeypatch):
                   if k not in ("engagement_manager", "storyliner")}
     assert a["providers"] == base["providers"] and a["models"] == base["models"]
     assert base["roles"]["engagement_manager"]["model"] == "claude_cli/sonnet"  # default kept
-
-
-class SingleBrain(ScriptedLLM):
-    """Every review blocks; the second finds more, so the first draft should ship."""
-
-    def __init__(self):
-        super().__init__()
-        self.story_inputs: list[str] = []
-
-    def StoryDraft(self, user):
-        self.story_inputs.append(user)
-        return super().StoryDraft(user)
-
-    def Review(self, user):
-        self.reviews += 1
-        issue = {"kind": "unsupported_claim", "severity": "major", "where": "arg 1",
-                 "detail": "no number"}
-        return {"issues": [issue] * self.reviews, "strongest_counterargument": "footfall",
-                "ceo_questions": ["a", "b", "c"], "agrees_with_client_prior": False,
-                "prior_agreement_justified": False, "verdict": "revise"}
-
-
-def test_b_single_brain_writes_from_the_full_context_with_one_revision(tmp_path):
-    llm = SingleBrain()
-    ws = Workspace.open("b", root=tmp_path, mode="case", profile="claude-single")
-    iv = Interviewer(BAKERY, llm)
-    Engagement(llm, ws, interviewer=iv, retriever=Retriever([])).run()
-    st = ws.state
-    assert st.steps_done[-6:] == ["story0", "review0", "story1", "review1", "repair", "deliver"]
-    assert llm.reviews == 2 and len(llm.story_inputs) == 2   # one review, one revision
-    assert st.notes["shipped_draft"] == "story0"             # best reviewed draft ships
-    first, revision = llm.story_inputs
-    assert BAKERY.problem_statement in first and "FULL INTERVIEW TRANSCRIPT" in first
-    assert all(e["question"] in first and e["reply"] in first for e in iv.log)
-    assert "fact count" in first and "n_numeric_facts" in first     # the model + its inputs
-    assert all(f"F{f.id}: {f.claim}" in first for f in ws.facts.facts("b"))
-    assert "HYPOTHESES:" not in first                           # not the brief
-    assert revision.startswith(first) and "PARTNER REVIEW" in revision
-    assert "YOUR PREVIOUS DRAFT" in revision
-
-
-def test_default_profile_still_writes_from_the_brief(tmp_path):
-    llm = SingleBrain()
-    ws = Workspace.open("d", root=tmp_path, mode="case", profile="claude")
-    Engagement(llm, ws, interviewer=Interviewer(BAKERY, llm), retriever=Retriever([])).run()
-    assert "HYPOTHESES:" in llm.story_inputs[0]
-    assert "FULL INTERVIEW TRANSCRIPT" not in llm.story_inputs[0]
-    assert len(llm.story_inputs) == 3 and llm.reviews == 3     # MAX_REVIEW_ROUNDS unchanged
 
 
 class PlusLLM(ScriptedLLM):

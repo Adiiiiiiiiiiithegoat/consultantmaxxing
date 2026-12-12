@@ -1,9 +1,9 @@
 """consult: command-line interface.
 
-  consult new "Why did our margins fall?"      start a real-mode engagement (--legacy: old pipeline)
+  consult new "Why did our margins fall?"      start a real-mode engagement
   consult resume <engagement-id>               continue a stopped engagement
   consult list                                 engagements and their status
-  consult eval system|baseline|facts|partner|backtests|retrieval|tokens
+  consult eval system|baseline|facts|partner|backtests|retrieval
   consult report                               write EVAL_REPORT.md
   consult knowledge build                      extract casebook + build the retrieval index
   consult ui                                   Streamlit dashboard
@@ -33,38 +33,15 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40]
 
 
-def _checkpoint(stage: str, ws) -> str | None:
-    st = ws.state
-    typer.secho(f"\n--- checkpoint: {stage} ---", fg="cyan", bold=True)
-    if stage == "scoping":
-        typer.echo(f"Question: {st.scope.get('restated_question')}")
-        typer.echo(f"Case type: {st.case_type} | objective: {st.scope.get('objective')}")
-        for q in st.scope.get("clarifying_questions", []):
-            typer.echo(f"  ? {q}")
-        prompt = "Answer the questions above (Enter to skip; they become open questions)"
-    else:
-        for h in st.hypotheses:
-            typer.echo(f"  {h.id} [p{h.priority}] {h.statement}")
-        prompt = "Feedback on these hypotheses (Enter to accept)"
-    return typer.prompt(prompt, default="", show_default=False) or None
-
-
-def _run(ws, interactive: bool) -> None:
-    """The single agent, unless the workspace was started with --legacy (the old pipeline,
-    which also has the interactive checkpoints)."""
+def _run(ws) -> None:
     from consultant.agent import Agent
-    from consultant.agents.engagement_manager import Engagement
     from consultant.llm import LLM, ModelBlocked, QuotaExhausted
     from consultant.research.web import Web
     from consultant.tracing import Tracer
     tracer = Tracer(run_id=f"engagement-{ws.state.engagement_id}")
     llm = LLM(tracer=tracer)
     try:
-        if ws.state.notes.get("engine") == "legacy":
-            out = Engagement(llm, ws, web=Web(tracer=tracer),
-                             checkpoint=_checkpoint if interactive else None).run()
-        else:
-            out = Agent(llm, ws, web=Web(tracer=tracer)).run()
+        out = Agent(llm, ws, web=Web(tracer=tracer)).run()
     except QuotaExhausted as e:
         typer.secho(f"\nStopped cleanly: model quota exhausted ({e}). Progress is saved.",
                     fg="yellow")
@@ -90,29 +67,22 @@ def _run(ws, interactive: bool) -> None:
 @app.command()
 def new(problem: str = typer.Argument(..., help="the business problem, in plain words"),
         name: str = typer.Option(None, help="engagement id (default: from the problem)"),
-        profile: str = typer.Option(None, help="budget profile (default agent-real; legacy: "
-                                    "dev or full)"),
-        interactive: bool = typer.Option(True, "--interactive/--auto",
-                                         help="legacy only: ask you at the checkpoints"),
-        legacy: bool = typer.Option(False, help="the old multi-agent pipeline")):
+        profile: str = typer.Option("agent-real", help="budget profile (budgets.yaml)")):
     """Start a real-mode engagement: research the web and deliver a memo, model and sources."""
     from consultant.workspace import Workspace
     eid = name or f"{_slug(problem)}-{datetime.now():%Y%m%d-%H%M}"
-    profile = profile or ("dev" if legacy else "agent-real")
-    ws = Workspace.create(eid, mode="real", profile=profile, problem_statement=problem,
-                          notes={"engine": "legacy" if legacy else "agent"})
+    ws = Workspace.create(eid, mode="real", profile=profile, problem_statement=problem)
     typer.echo(f"Engagement {eid} ({profile} profile)")
-    _run(ws, interactive)
+    _run(ws)
 
 
 @app.command()
-def resume(engagement_id: str,
-           interactive: bool = typer.Option(False, "--interactive/--auto")):
+def resume(engagement_id: str):
     """Continue a stopped engagement from its last completed step."""
     from consultant.workspace import Workspace
     ws = Workspace.load(engagement_id)
     typer.echo(f"Resuming {engagement_id}; done: {', '.join(ws.state.steps_done) or 'nothing'}")
-    _run(ws, interactive)
+    _run(ws)
 
 
 @app.command("list")
@@ -137,7 +107,7 @@ def report(system: str = "system-test", baseline: str = "baseline"):
 def compare(problem: str = typer.Argument(..., help="markdown file with the client problem"),
             human_answer: str = typer.Argument(..., help="markdown file with a human answer"),
             name: str = typer.Option(None, help="output folder under engagements/"),
-            profile: str = typer.Option("claude", help="budget profile for the system run")):
+            profile: str = typer.Option("agent-real", help="budget profile for the system run")):
     """Run the system on a problem, blind both answers as A/B and judge each separately.
     Set CONSULTANT_MODELS_FILE (e.g. models.claude.yaml) first."""
     from consultant.evals import compare as cmp
@@ -160,13 +130,12 @@ def ui(port: int = 8501):
 # ---- evals ----------------------------------------------------------------------------
 @eval_app.command("system")
 def eval_system(split: str = "train", n: int = typer.Option(None), name: str = None,
-                profile: str = typer.Option(None, help="default: agent (legacy: dev)"),
-                legacy: bool = typer.Option(False, help="the old multi-agent pipeline"),
+                profile: str = typer.Option(None, help="default: agent"),
                 skip: int = typer.Option(0, help="skip the first N cases of the split")):
     """The system (single agent) in case mode on a split, scored by the judge."""
     from consultant.evals import run_system
     run_system.main(["cases", "--split", split, "--skip", str(skip)]
-                    + (["--profile", profile] if profile else []) + (["--legacy"] if legacy else [])
+                    + (["--profile", profile] if profile else [])
                     + (["--n", str(n)] if n else []) + (["--name", name] if name else []))
 
 
@@ -206,20 +175,6 @@ def eval_retrieval():
     """Retrieval hit-rate on the hand-written queries (offline)."""
     from consultant.evals import retrieval_eval
     typer.echo(json.dumps(retrieval_eval.run(), indent=1))
-
-
-@eval_app.command("tokens")
-def eval_tokens(profile: str = "dev", traces: str = None):
-    """Token estimate per engagement and Phase 7 duration (or actuals from a trace run)."""
-    from consultant.evals import token_estimate as te
-    if traces:
-        typer.echo(json.dumps(te.from_traces(traces), indent=1))
-        return
-    for mode in ("case", "real"):
-        e = te.estimate(profile, mode)
-        typer.echo(f"{mode}: {e['total']:,} tokens {e['per_model']}")
-    for n in (5, 15):
-        typer.echo(json.dumps(te.phase7_days(n_cases=n, profile_name=profile)))
 
 
 # ---- knowledge ------------------------------------------------------------------------

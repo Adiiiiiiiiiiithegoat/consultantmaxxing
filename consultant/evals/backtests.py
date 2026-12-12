@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
-from consultant.agents.engagement_manager import Engagement
+from consultant.agent import Agent
 from consultant.agents.storyliner import render_text
 from consultant.config import ROOT
 from consultant.evals.common import code_version
@@ -40,11 +40,11 @@ def score(llm, bt: dict, answer: str, role: str = "judge") -> BacktestVerdict:
                                  {"role": "user", "content": user}], BacktestVerdict)
 
 
-def run_one(llm, web, bt: dict, root: Path, profile: str = "dev") -> dict:
+def run_one(llm, web, bt: dict, root: Path, profile: str = "agent-real") -> dict:
     from consultant.workspace import Workspace
     ws = Workspace.open(f"backtest-{bt['id']}", root=root, mode="real", profile=profile,
                         problem_statement=bt["question"])
-    out = Engagement(llm, ws, web=web, as_of=bt["as_of"]).run()
+    out = Agent(llm, ws, web=web, as_of=bt["as_of"]).run()
     v = score(llm, bt, render_text(out["draft"]))
     return {"id": bt["id"], "as_of": bt["as_of"], "code_version": code_version(),
             "verdict": v.model_dump(), "call_correct": v.call_correct,

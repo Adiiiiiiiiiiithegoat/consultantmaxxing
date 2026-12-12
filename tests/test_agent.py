@@ -70,6 +70,7 @@ class FakeRA:
         self.store, self.eid = store, eid
         FakeRA.allow_estimate = k.get("allow_estimate", True)
         FakeRA.backends.append(k.get("backend", "ddg"))
+        FakeRA.as_of = k.get("as_of")
 
     def research(self, question, hypothesis_id=None, context=""):
         FakeRA.questions.append(question)
@@ -506,3 +507,58 @@ def test_confirm_refuses_to_start_when_a_table_could_not_be_built(tmp_path, monk
         ("agent", "baseline", "judge"), {"model": "claude_cli/sonnet"})})
     with pytest.raises(SystemExit, match="CONSULTANT_MODELS_FILE"):
         confirm.main()
+
+
+def test_backtests_run_the_agent_as_of_the_date_on_duckduckgo(tmp_path, monkeypatch,
+                                                              fake_research):
+    from consultant.evals import backtests
+
+    class Scorer(AgentLLM):
+        def BacktestVerdict(self, user):
+            assert "WHAT HAPPENED" in user and "AS OF" in user
+            return {"call_correct": True, "key_points_found": [True, False, True],
+                    "calibration": 4, "evidence_quality": 3, "justification": "ok"}
+    turns = [{"action": "research", "content": "What was Acme's revenue?"},
+             {"action": "finish", "content": "Hold prices."}]
+    monkeypatch.setattr(backtests, "OUT", tmp_path / "bt")
+    monkeypatch.setattr(backtests, "ROOT", tmp_path)
+    (tmp_path / "eval_results").mkdir()
+    out = backtests.run(llm=Scorer([]), web=WEB, root=tmp_path / "eng")
+    assert out["done"] == 0 and len(out["skipped_unverified"]) == 3   # all unverified
+    out = backtests.run(include_unverified=True, llm=Scorer(turns * 3), web=WEB,
+                        root=tmp_path / "eng")
+    assert out["done"] == 3 and out["calls_correct"] == 3
+    assert abs(out["key_point_recall"] - 2 / 3) < 1e-9
+    assert FakeRA.as_of and FakeRA.backends == ["ddg"] * 3   # agent-real's claude backend off
+
+
+def test_rejudge_rescores_a_finished_run_without_rerunning_it(tmp_path, monkeypatch):
+    import json
+
+    from consultant.evals import run_system
+    from consultant.evals.judge import OUTCOME, PROCESS
+
+    class Judge(AgentLLM):
+        def __init__(self, score, turns=()):
+            super().__init__(turns)
+            self.score = score
+
+        def ProcessVerdict(self, user):
+            return {k: {"justification": "j", "score": self.score} for k in PROCESS}
+
+        def OutcomeVerdict(self, user):
+            return {k: {"justification": "j", "score": self.score} for k in OUTCOME}
+    monkeypatch.setattr(run_system, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(run_system, "load_cases", lambda split: [BAKERY])
+    turns = [t for t in CASE_TURNS if t["action"] != "research"]
+    row = run_system.run_case(Judge(2, turns), BAKERY, tmp_path / "engagements" / "sys")
+    (tmp_path / "results" / "sys").mkdir(parents=True)
+    (tmp_path / "results" / "sys" / f"{BAKERY.id}.json").write_text(json.dumps(row))
+    llm = Judge(4)
+    monkeypatch.setattr(run_system, "LLM", lambda **k: llm)
+    [new] = run_system.rejudge("sys")
+    judged = PROCESS + OUTCOME
+    assert all(new["scores"][k] == 4 for k in judged) and all(row["scores"][k] == 2
+                                                              for k in judged)
+    assert new["scores"]["efficiency"] == row["scores"]["efficiency"]  # measured: unchanged
+    assert set(llm.calls) == {"ProcessVerdict", "OutcomeVerdict"}   # judge calls only

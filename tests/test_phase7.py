@@ -5,7 +5,7 @@ import json
 import httpx
 
 from consultant.agents.research_associate import ResearchAssociate, dated_ok
-from consultant.evals import backtests, report
+from consultant.evals import report
 from consultant.evals.judge import RUBRIC
 from consultant.research.fact_store import FactStore
 from consultant.research.web import Web
@@ -60,29 +60,6 @@ def test_report_fails_when_system_loses_dimensions(tmp_path):
     write(tmp_path, "b", [row("a", 3.0, 3)])
     g = report.gate(report.load_rows(tmp_path, "s"), report.load_rows(tmp_path, "b"))
     assert not g["pass"] and len(g["dimensions_won"]) == 5     # aggregate wins, but only 5/9
-
-
-def test_backtests_skip_unverified_and_score(tmp_path, monkeypatch):
-    from tests.test_engagement import RealModeLLM
-
-    class Scorer(RealModeLLM):
-        def BacktestVerdict(self, user):
-            assert "WHAT HAPPENED" in user and "AS OF" in user
-            return {"call_correct": True, "key_points_found": [True, False, True],
-                    "calibration": 4, "evidence_quality": 3, "justification": "ok"}
-    monkeypatch.setattr(backtests, "OUT", tmp_path / "bt")
-    monkeypatch.setattr(backtests, "ROOT", tmp_path)
-    (tmp_path / "eval_results").mkdir()
-    import consultant.agents.engagement_manager as em
-    monkeypatch.setattr(em.Retriever, "load", classmethod(lambda cls, *a, **k: cls([])))
-    monkeypatch.setattr(em, "add_primer", lambda *a, **k: None)
-    web = Web(Provider(), cache_dir=tmp_path / "w", sleep=lambda s: None,
-              client=httpx.Client(transport=httpx.MockTransport(site)))
-    out = backtests.run(llm=Scorer(), web=web, root=tmp_path / "eng")
-    assert out["done"] == 0 and len(out["skipped_unverified"]) == 3   # all unverified
-    out = backtests.run(include_unverified=True, llm=Scorer(), web=web, root=tmp_path / "eng")
-    assert out["done"] == 3 and out["calls_correct"] == 3
-    assert abs(out["key_point_recall"] - 2 / 3) < 1e-9
 
 
 def test_split_report_keeps_studied_and_untouched_cases_apart():

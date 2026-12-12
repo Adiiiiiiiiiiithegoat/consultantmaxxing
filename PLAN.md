@@ -334,7 +334,7 @@ originality tests) stays as it is; `consult eval system` runs the new agent.
 - [x] Per-engagement web token cap (`max_web_tokens`, 400K), then DuckDuckGo for the rest, logged
 - [x] Merge `single-agent` into main
 - [x] Test split once: agent (Opus, partner off) vs Sonnet baseline on the 15 test cases; no tuning after
-- [ ] Delete the legacy pipeline once the agent beats it
+- [x] Delete the legacy pipeline once the agent beats it (`consult compare` and backtests ported to the agent)
 
 ## 5c. Insight variants (branch `insight`; test split spent, dev/confirm from unused train)
 The agent trails plain Opus on key insight and recommendation. Variants behind profile flags;

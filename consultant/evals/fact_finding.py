@@ -1,4 +1,5 @@
-"""Phase 2 gate eval: the Research Associate answers 30 factual questions (20 dev, 10 held out) from the open web.
+"""Phase 2 gate eval: the Research Associate answers 30 factual questions from the open web
+(20 dev, 10 held out).
 Scores: accuracy within tolerance, citation-verifier pass rate, and sourced-eligibility.
 Resumable per question. Usage: uv run python -m consultant.evals.fact_finding [--dev] [n]
 """

@@ -81,7 +81,7 @@ def judge_blind(llm, problem: str, text: str, role: str = "judge") -> BlindScore
 
 
 def run_system(problem: str, name: str, profile: str) -> str:
-    from consultant.agents.engagement_manager import Engagement
+    from consultant.agent import Agent
     from consultant.llm import LLM
     from consultant.research.web import Web
     from consultant.tracing import Tracer
@@ -89,11 +89,11 @@ def run_system(problem: str, name: str, profile: str) -> str:
     tracer = Tracer(run_id=f"compare-{name}")
     ws = Workspace.open(name, root=ROOT / "engagements", mode="real", profile=profile,
                         problem_statement=problem)
-    Engagement(LLM(tracer=tracer), ws, web=Web(tracer=tracer)).run()
+    Agent(LLM(tracer=tracer), ws, web=Web(tracer=tracer)).run()
     return (ws.dir / "deliverables" / "memo.md").read_text(encoding="utf-8")
 
 
-def compare(problem_md: Path, human_md: Path, name: str, profile: str = "claude", llm=None,
+def compare(problem_md: Path, human_md: Path, name: str, profile: str = "agent-real", llm=None,
             system_answer: str | None = None, rng=None) -> dict:
     problem = problem_md.read_text(encoding="utf-8")
     human = human_md.read_text(encoding="utf-8")

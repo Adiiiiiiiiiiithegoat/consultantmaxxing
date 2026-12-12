@@ -1380,3 +1380,21 @@ Original agent vs agent-clean on dev 15: 3.65 vs 3.48 (8 / 5 / 2), the upper bou
 recommendation; it loses communication on every set (all 40: 3.62 vs 3.92, 2 wins / 14 losses).
 Across all 40, key insight (3.02 vs 3.08) and recommendation (3.35 each) are level: the gap the
 insight variants targeted shows on the test split, not on the 25.
+
+## Legacy pipeline deleted (2026-12-12, main)
+The agent beat plain Opus on clean playbooks, so the old multi-agent pipeline is gone:
+`agents/engagement_manager.py` (Engagement, scope/tree/hypothesis loop), `--legacy` and the
+interactive checkpoints in the CLI, the UI's issue-tree panel, `evals/token_estimate.py` and
+`consult eval tokens` (it modelled the old loop; real usage is printed per run), the ablation-B
+profile `claude-single`, and the interview rules only the old loop used (`interview.py` keeps the
+repeat check the deliverables use). `fallback_draft`, `best_reviewed` and `evidence_text` moved
+into `consultant/agent.py`.
+- Ported to the agent: `consult compare` (default profile `agent-real`) and the backtests
+  (`Agent(as_of=...)` passes the date to the research associate; with `as_of` set the agent
+  uses DuckDuckGo, because Claude's web tools can't filter by date and would leak the outcome).
+- `rejudge` now needs the stored submission (every agent row has one); legacy rows that only
+  have a workspace can't be re-judged on this code.
+- Left in place: the `engagement_manager` and `analyst` roles in the models configs (no code
+  calls them; harmless) and the workspace's issue-tree/hypothesis fields (old engagements load).
+Tests: legacy-only tests removed; backtests and rejudge re-tested on the agent; dashboard test
+runs on an agent engagement. Offline suite: 182 passed; ruff clean. Not run live.

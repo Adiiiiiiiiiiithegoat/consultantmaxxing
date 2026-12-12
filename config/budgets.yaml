@@ -18,9 +18,6 @@ profiles:
     max_iterations: 3
     max_questions: 12      # the reference interviews have a median of 9 candidate turns
     max_research: 4
-  claude-single:           # ablation B: the claude profile, but one storyliner call writes the
-    <<: *claude            # answer from the full transcript, the decision model and all facts;
-    synthesis: single      # one partner review, one revision if it blocks, best draft ships
   agent: &agent            # the single agent (consultant/agent.py), case mode: C's caps
     max_tokens: 2000000    # (8 questions, 4 analyses) plus research; tokens incl. cache reads
     max_calls: 300

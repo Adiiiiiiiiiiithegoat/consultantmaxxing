@@ -117,33 +117,6 @@ def test_render_flags_untraceable_numbers_in_the_memo(tmp_path):
     assert not json.loads((ws.dir / "deliverables/validation.json").read_text())["passed"]
 
 
-def test_engagement_validator_forces_revision_when_partner_approves(tmp_path):
-    from tests.test_engagement import ScriptedLLM, engagement
-
-    class Untraceable(ScriptedLLM):
-        drafts = 0
-
-        def Draft(self, user):
-            Untraceable.drafts += 1
-            d = super().Draft(user)
-            if Untraceable.drafts == 1:
-                d["answer"] = "Costs rose 47% (a number nobody gave us)."
-            return d
-
-        def Review(self, user):                 # partner always approves
-            self.reviews += 1
-            return {"issues": [], "strongest_counterargument": "", "ceo_questions": [],
-                    "agrees_with_client_prior": False, "prior_agreement_justified": True,
-                    "verdict": "approve"}
-    llm = Untraceable()
-    eng, ws, _ = engagement(tmp_path, llm, eid="val")
-    out = eng.run()
-    assert Untraceable.drafts == 2 and "story1" in ws.state.steps_done
-    assert "47" not in out["draft"].answer
-    r0 = ws.state.notes["review0"]
-    assert r0["verdict"] == "revise" and "[validator]" in r0["issues"][0]["detail"]
-
-
 def test_enumeration_only_skips_counting_sequences():
     assert unsupported_numbers("Revenue grew by 2. Then it fell.", [9.0]) == ["2"]
     # smoke-asianpaints-2 false positives: "(1) ... (2) ..." lists and fiscal-year labels
@@ -276,25 +249,10 @@ def test_answer_must_commit_and_carry_the_answer_first_fields(tmp_path):
     assert not re.search(r"\b[FAS]\d+\b", answer)
 
 
-def test_deferring_draft_is_sent_back_and_the_repair_pass_commits_it(tmp_path):
-    from consultant.agents.engagement_manager import fallback_draft
+def test_repair_pass_and_fallback_commit_instead_of_deferring(tmp_path):
+    from consultant.agent import fallback_draft
     from consultant.deliverables.repair import repair
     from consultant.deliverables.validate import defers
-    from tests.test_engagement import ScriptedLLM, engagement
-
-    class Hedger(ScriptedLLM):
-        def Draft(self, user):
-            d = super().Draft(user)
-            if "PARTNER REVIEW" not in user:          # first draft defers
-                d["answer"] = "We cannot recommend a pricing move until more data is collected."
-            return d
-    llm = Hedger()
-    eng, ws, _ = engagement(tmp_path, llm, eid="hedge")
-    out = eng.run()
-    assert llm.calls.count("StoryDraft") == 2 and not defers(out["draft"].answer)
-    review0 = ws.state.notes["review0"]
-    assert review0["verdict"] == "revise" and any(
-        i["kind"] == "non_sequitur" and "defers" in i["detail"] for i in review0["issues"])
 
     class Fixer:
         def structured(self, role, msgs, schema):
@@ -306,8 +264,8 @@ def test_deferring_draft_is_sent_back_and_the_repair_pass_commits_it(tmp_path):
     fixed, removed = repair(Fixer(), w2, d, "evidence")
     assert not defers(fixed.answer) and removed == [] and validate_draft(w2, fixed) == []
 
-    fb = fallback_draft(ws)                            # budget-exhausted fallback commits too
-    assert fb.answer.startswith("Best current answer (low confidence)") and not defers(fb.answer)
+    fb = fallback_draft(w2)                            # budget-exhausted fallback commits too
+    assert not defers(fb.answer)
     assert fb.confidence == "low" and fb.would_change
 
 

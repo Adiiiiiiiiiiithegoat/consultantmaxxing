@@ -31,7 +31,6 @@ from pydantic import BaseModel, Field
 from consultant import deliverables
 from consultant.agents import partner, storyliner
 from consultant.agents.analyst import TEMPLATES_DOC, FormulaRow, preamble
-from consultant.agents.engagement_manager import best_reviewed, evidence_text, fallback_draft
 from consultant.agents.research_associate import ResearchAssociate
 from consultant.config import profile as load_profile
 from consultant.deliverables import repair
@@ -156,9 +155,83 @@ WRITE_UP = ("Write the final answer above up as the client deliverable. Keep its
             "FY26').")
 
 
+def fallback_draft(ws: Workspace) -> storyliner.Draft:
+    """Deterministic draft when no LLM draft could be written (budget exhausted). Still a best
+    answer: the best-supported hypothesis (supported first, then most evidence, then
+    priority), at low confidence, with what would change it. Claims nothing new."""
+    st = ws.state
+    rank = {"supported": 0, "needs_more": 1, "open": 2, "killed": 3}
+    live = sorted((h for h in st.hypotheses if h.status != "killed"),
+                  key=lambda h: (rank[h.status], -len(h.evidence_fact_ids + h.analysis_ids),
+                                 h.priority))
+    status = "; ".join(f"{h.id} {h.status}: {h.statement}" for h in st.hypotheses) or "none"
+    if live:
+        best = live[0]
+        answer = (f"Best current answer (low confidence): act on {best.id}, '{best.statement}', "
+                  f"the best-supported explanation so far ({best.status}).")
+        refs = [f"F{i}" for i in best.evidence_fact_ids] + list(best.analysis_ids)
+        change = [f"Evidence against {best.id}"] + [f"Evidence for {h.id}: {h.statement}"
+                                                    for h in live[1:3]]
+    else:
+        answer = "No hypothesis survived the investigation; no recommendation can be grounded."
+        refs, change = [], ["Any new evidence on the open questions"]
+    return storyliner.Draft(
+        answer=answer,
+        arguments=[storyliner.Argument(title="Investigation was cut short by the budget cap",
+                                       text=f"Hypothesis status so far: {status}.",
+                                       refs=refs)],
+        risks=["Conclusions here are incomplete."],
+        next_steps=["Resume with a larger budget to test the recommendation."],
+        open_questions=list(st.open_questions), confidence="low", slides=[],
+        confidence_reason="the budget ran out before synthesis; this rests on hypothesis "
+                          "status, not a full write-up",
+        key_evidence=refs[:3], would_change=change)
+
+
+def best_reviewed(reviewed: list[tuple[storyliner.Draft, "partner.Review"]]) -> int:
+    """Index of the draft to ship: fewest blocking issues, then fewest critical ones, then
+    the later draft (it has absorbed more review). The last draft used to ship, even when its
+    own review found it worse than an earlier one."""
+    def key(i: int):
+        blocking = reviewed[i][1].blocking()
+        return len(blocking), sum(b.severity == "critical" for b in blocking), -i
+    return min(range(len(reviewed)), key=key)
+
+
+def evidence_text(ws: Workspace, verified_only: bool = False, limit: int = 60) -> str:
+    """Compact evidence list shared by the EM, storyliner and partner (context management:
+    ids and short claims, not raw pages)."""
+    eid = ws.state.engagement_id
+    facts = ws.facts.eligible(eid) if verified_only else ws.facts.facts(eid)
+    # client replies are the case data: always all of them, in full (cut to 220 chars they
+    # showed ~82 chars of each reply); web facts are clipped and limited to the latest
+    client = [f for f in facts if f.source_type == "client"]
+    web = [f for f in facts if f.source_type != "client"][-limit:]
+    rows = [f"F{f.id}: {f.claim if f.source_type == 'client' else f.claim[:220]} | "
+            f"value={f.value} {f.unit} | period={f.period}"
+            + (f" | basis={f.basis}" if f.basis else "") + f" | source={f.source_type}"
+            for f in sorted(client + web, key=lambda f: f.id)]
+    model = ws.state.notes.get("model", {}).get("id")
+
+    def analysis(a) -> str:
+        if not a.ok:
+            return f"A{a.id[1:]}: {a.name} FAILED ({a.error})"
+        if a.superseded_by:
+            return f"A{a.id[1:]}: {a.name} SUPERSEDED by {a.superseded_by} (don't cite)"
+        tag = " (RECONCILED DECISION MODEL: the numbers to use)" if a.id == model else ""
+        return f"A{a.id[1:]}{tag}: {a.name} -> {a.result}"
+    rows += [analysis(a) for a in ws.state.analyses]
+    rows += [f"S{a.id}: {a.name} = {a.value} {a.unit} (estimate: {a.rationale[:100]})"
+             for a in ws.facts.assumptions(eid)]
+    return "\n".join(rows) or "(no evidence yet)"
+
+
 class Agent:
-    def __init__(self, llm, ws: Workspace, *, interviewer=None, web=None, role: str = "agent"):
+    def __init__(self, llm, ws: Workspace, *, interviewer=None, web=None, role: str = "agent",
+                 as_of: str | None = None):
+        """as_of (YYYY-MM-DD): backtest mode, research reads only sources dated on/before it."""
         self.llm, self.ws, self.iv, self.web, self.role = llm, ws, interviewer, web, role
+        self.as_of = as_of
         self.prof = DEFAULTS | load_profile(ws.state.profile)
         self.mode = ws.state.mode
         if self.mode == "case" and interviewer is None:
@@ -262,10 +335,13 @@ class Agent:
                 if self.llm.tracer:
                     self.llm.tracer.log("web_cap_reached", web_tokens=web_used, cap=web_cap)
             backend = "ddg"
+        if self.as_of:  # Claude's web tools can't filter by date: a backtest would see the future
+            backend = "ddg"
         # case mode: no model-guessed estimate when the web finds nothing (the judge reads
         # them as unsourced figures); the agent registers its own estimates via analyse
         ra = ResearchAssociate(self.llm, self.web, self.ws.facts, eid, caps=RESEARCH_CAPS,
-                               allow_estimate=self.mode != "case", backend=backend)
+                               allow_estimate=self.mode != "case", backend=backend,
+                               as_of=self.as_of)
         res = ra.research(question, context=f"CLIENT PROBLEM: {st.problem_statement}")
         st.notes["web_tokens"] = web_used + res.spent.get("web_tokens", 0)  # kept on resume
         for kind in ("tokens", "calls", "searches", "pages"):
