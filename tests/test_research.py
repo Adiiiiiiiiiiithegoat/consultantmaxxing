@@ -355,7 +355,7 @@ def test_fact_gate_split_and_heldout_accuracy(tmp_path, monkeypatch, capsys):
     from consultant.evals import fact_finding as ff
     qs = yaml.safe_load(ff.QUESTIONS.read_text(encoding="utf-8"))["questions"]
     split = {q["id"]: q["split"] for q in qs}
-    assert len(qs) == 20 and list(split.values()).count("heldout") == 10
+    assert len(qs) == 30 and list(split.values()).count("heldout") == 10
     inspected = {"infosys_rev_fy24", "infosys_pat_fy24", "tcs_rev_fy24", "tatamotors_rev_fy24",
                  "upi_volume_fy24", "crude_steel_fy24", "hdfcbank_pat_fy24", "jio_arpu_q4fy24",
                  "lt_rev_fy24"}  # looked at while fixing the research layer: never held out
@@ -386,21 +386,18 @@ def test_fact_gate_split_and_heldout_accuracy(tmp_path, monkeypatch, capsys):
     assert "a: OK" in log and "b: done (held out)" in log and "want=7" not in log
 
 
-def test_fresh_held_out_questions_are_sourced_and_not_used_anywhere():
-    from pathlib import Path
-
+def test_held_out_questions_are_the_verified_fresh_ten():
     import yaml
 
     from consultant.evals import fact_finding as ff
-    fresh = yaml.safe_load(ff.QUESTIONS.with_name("fact_questions_fresh.yaml")
-                           .read_text(encoding="utf-8"))["questions"]
-    used = {q["id"] for f in ("fact_questions.yaml", "fact_questions_dev.yaml")
-            for q in yaml.safe_load(ff.QUESTIONS.with_name(f).read_text(encoding="utf-8"))
-            ["questions"]}
-    assert len(fresh) == 10 and not {q["id"] for q in fresh} & used
-    assert all(q["source"].startswith("https://") and float(q["answer"]) > 0 for q in fresh)
-    code = Path(ff.__file__).parents[1]  # held out: nothing in consultant/ may load them
-    assert not [p for p in code.rglob("*.py") if "fact_questions_fresh" in p.read_text("utf-8")]
+    qs = yaml.safe_load(ff.QUESTIONS.read_text(encoding="utf-8"))["questions"]
+    held = [q for q in qs if q["split"] == "heldout"]
+    dev = {q["id"] for q in yaml.safe_load(ff.QUESTIONS.with_name("fact_questions_dev.yaml")
+                                           .read_text(encoding="utf-8"))["questions"]}
+    assert len(held) == 10 and not {q["id"] for q in held} & dev
+    assert len({q["id"] for q in qs}) == len(qs)
+    assert all(q["source"].startswith("https://") and q["verified"] and float(q["answer"]) > 0
+               for q in held)
 
 
 def test_cap_hit_mid_search_or_at_the_brief_never_escapes(tmp_path, monkeypatch):

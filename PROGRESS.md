@@ -1351,3 +1351,11 @@ paraphrase could pass, and the author (Claude) kept this clean by order of readi
 **Launcher** `consultant/evals/confirm.py`: agent-clean on the 25, plain Opus on the 10
 (`opus-dev` covers the 15), then five tables. Command in DEFERRED_EVALS.md (last section). Not run.
 Offline suite: 207 passed; ruff clean. **Untested live:** `agent-clean`.
+
+## Fresh fact questions wired in (2026-12-12, branch `confirmation`)
+The 10 user-verified fresh questions are now the held-out half of `fact_questions.yaml`
+(`split: heldout`); the old held-out 10, which skewed easy, became `dev` (30 questions: 20 dev,
+10 held out). `fact_questions_fresh.yaml` was merged in and deleted. Same runner, same gate
+(`accuracy_heldout` >= 70%). Not run live yet: the new 10 run fresh when `consult eval facts` /
+`python -m consultant.evals.fact_finding` next runs; the old 20 resume from their stored results.
+Offline suite: 207 passed; ruff clean.

@@ -28,7 +28,7 @@ use the same model as the system's engagement manager, and each result records
 ## 2. Phase 2: research layer
 | # | Check | Command | Pass criterion |
 |---|---|---|---|
-| 2.1 | Fact-finding accuracy (20 gate questions: 10 dev + 10 held out) | `uv run python -m consultant.evals.fact_finding` | `accuracy_heldout` ≥ 70% within tolerance (held-out per-question detail is not printed; iterate on dev) |
+| 2.1 | Fact-finding accuracy (30 gate questions: 20 dev + the 10 verified fresh questions held out) | `uv run python -m consultant.evals.fact_finding` | `accuracy_heldout` ≥ 70% within tolerance (held-out per-question detail is not printed; iterate on dev) |
 | 2.2 | Citation verifier | same run (`eval_results/fact_finding/summary.json`) | `verifier_rate` ≥ 0.90 |
 | 2.3 | No deliverable-eligible fact without a source | same run | `eligible_without_source` = 0 (also schema-enforced and unit-tested) |
 | 2.4 | Dev set for iteration (not a gate) | `uv run python -m consultant.evals.fact_finding --dev` | used to debug before 2.1 |
@@ -75,8 +75,7 @@ limit is hit, calls wait and retry every 20 minutes until the window resets (wor
 up to ~5 hours); nothing is lost.
 
 Report the original 3 and the new 3 separately as well as together. Fact-finding: report
-`accuracy_heldout`; the 10 spot-checked questions in `consultant/evals/fact_questions_fresh.yaml`
-become the held-out set when that eval is next wired up.
+`accuracy_heldout`; the 10 spot-checked fresh questions are the held-out set (wired in 2026-12-12).
 
 **Done 2026-10-14** (system 2.67 vs baseline 3.04; fixed-judge reference 2.63 vs 3.31, see
 PROGRESS.md). Superseded by the re-run below.

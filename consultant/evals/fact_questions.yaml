@@ -7,7 +7,10 @@
 # split (2026-10-14): `dev` = the 9 questions whose facts/briefs were inspected while fixing the
 # research layer, plus maruti_sales_fy24 (seeded draw, random.Random(0), from the other 11);
 # `heldout` = the other 10, never inspected. Report accuracy on heldout; iterate on dev.
-# Caveat: all 10 heldout questions passed on the first run, so heldout skews easy.
+# Caveat: all 10 heldout questions passed on the first run, so heldout skewed easy.
+# 2026-12-12: that held-out half is now `dev` (30 questions: 20 dev, 10 heldout). The new
+# `heldout` 10 are the fresh questions the user spot-checked on 2026-10-14 (formerly
+# fact_questions_fresh.yaml; source and verification kept on each). Never inspect them.
 questions:
   - id: infosys_rev_fy24
     split: dev
@@ -38,7 +41,7 @@ questions:
     tol: 0.02
     checked: Maruti Suzuki press releases (2,135,323 units)
   - id: asianpaints_rev_fy24
-    split: heldout
+    split: dev
     question: What was Asian Paints' consolidated revenue from operations in FY2023-24, in rupees?
     answer: 3.549473e11
     unit: INR
@@ -52,21 +55,21 @@ questions:
     tol: 0.02
     checked: Tata Motors results (Rs 4,37,928 crore)
   - id: zomato_rev_fy24
-    split: heldout
+    split: dev
     question: What was Zomato's revenue from operations in FY2023-24, in rupees?
     answer: 1.2114e11
     unit: INR
     tol: 0.02
     checked: Entrackr / Equitymaster net sales (Rs 12,114 crore)
   - id: sbi_pat_fy24
-    split: heldout
+    split: dev
     question: What was State Bank of India's standalone net profit for FY2023-24, in rupees?
     answer: 6.1077e11
     unit: INR
     tol: 0.02
     checked: SBI results via Business Standard / Angel One (Rs 61,077 crore)
   - id: coal_prod_fy24
-    split: heldout
+    split: dev
     question: What was India's total coal production in FY2023-24, in tonnes?
     answer: 9.9783e8
     unit: tonnes
@@ -80,28 +83,28 @@ questions:
     tol: 0.02
     checked: Lok Sabha reply / NPCI via IANS (13,112.95 crore transactions)
   - id: pv_sales_fy24
-    split: heldout
+    split: dev
     question: What were domestic passenger vehicle sales in India in FY2023-24 according to SIAM, in units?
     answer: 4218746
     unit: units
     tol: 0.02
     checked: SIAM via PTI (42,18,746 units)
   - id: indigo_pat_fy24
-    split: heldout
+    split: dev
     question: What was InterGlobe Aviation (IndiGo)'s net profit for FY2023-24, in rupees?
     answer: 8.17247e10
     unit: INR
     tol: 0.02
     checked: company release / Business Standard (Rs 8,172.47 crore)
   - id: census_pop_2011
-    split: heldout
+    split: dev
     question: What was India's total population according to Census 2011?
     answer: 1210854977
     unit: people
     tol: 0.01
     checked: Census 2011 final figure (provisional 1,210.19 million is within tolerance)
   - id: census_literacy_2011
-    split: heldout
+    split: dev
     question: What was India's literacy rate according to Census 2011, in percent?
     answer: 74.04
     unit: "%"
@@ -115,14 +118,14 @@ questions:
     tol: 0.02
     checked: Ministry of Steel annual report citing JPC (144.299 MT)
   - id: airtel_arpu_q4fy24
-    split: heldout
+    split: dev
     question: What was Bharti Airtel's India mobile ARPU in Q4 FY2023-24 (quarter ended March 2024), in rupees?
     answer: 209
     unit: INR
     tol: 0.01
     checked: Airtel results via Business Standard (Rs 209)
   - id: nykaa_rev_fy24
-    split: heldout
+    split: dev
     question: What was FSN E-Commerce Ventures (Nykaa)'s consolidated revenue from operations in FY2023-24, in rupees?
     answer: 6.3856e10
     unit: INR
@@ -149,3 +152,123 @@ questions:
     unit: INR
     tol: 0.01
     checked: Jio Platforms results via press (Rs 181.7, flat across Q2-Q4 FY24)
+  - id: merch_exports_fy24
+    split: heldout
+    question: "What was the value of India's merchandise exports in FY2023-24, in US dollars?"
+    answer: 4.3706e+11
+    unit: USD
+    tol: 0.02
+    as_written: "USD 437.06 billion (Commerce Ministry release, 15 Apr 2024)"
+    source: https://commerce.gov.in/wp-content/uploads/2024/04/PIB-Release.pdf
+    source_type: primary (government)
+    confidence: high
+    caveat: "a Feb 2025 PIB note restates it as USD 437.10 billion (inside tol)"
+    verified: "2026-10-14: source PDF states 'USD 437.06 Billion' for FY 2023-24"
+  - id: gst_gross_fy24
+    split: heldout
+    question: "What was India's gross GST collection in FY2023-24, in rupees?"
+    answer: 2.018e+13
+    unit: INR
+    tol: 0.02
+    as_written: "Rs 20.18 lakh crore (CGST 3,75,710 + SGST 4,71,195 + IGST 10,26,790 + cess 1,44,554 crore = 20,18,249 crore)"
+    source: https://www.taxheal.com/?p=95718
+    source_type: secondary (reproduces the Finance Ministry release of 1 Apr 2024)
+    confidence: high
+    caveat: "one outlet reports Rs 20.14 lakh crore (inside tol); the PIB original wasn't found"
+    verified: "2026-10-14: Rs 20.18 lakh crore confirmed by DD News (ddindia.co.in/2024/04/gst-revenue-surpasses-rs-20-trillion-in-2023-24-marking-11-7-growth/); components sum to 20,18,249 crore"
+  - id: twowheeler_sales_fy24
+    split: heldout
+    question: "How many two-wheelers were sold in India's domestic market in FY2023-24 (SIAM)?"
+    answer: 17974365
+    unit: units
+    tol: 0.01
+    as_written: "1,79,74,365 units (SIAM, Apr 2023 - Mar 2024)"
+    source: https://commercialvehicle.in/siam-releases-industry-production-sales-and-exports-figures-for-q4-and-fy-2023-24/
+    source_type: secondary (SIAM annual release)
+    confidence: high
+    caveat: "none known"
+    verified: "2026-10-14: source states '1,79,74,365 units in April - March 2024'"
+  - id: forex_reserves_mar2024
+    split: heldout
+    question: "What were India's foreign exchange reserves as of 29 March 2024, in US dollars?"
+    answer: 6.45583e+11
+    unit: USD
+    tol: 0.01
+    as_written: "US$ 645,583 million (RBI Weekly Statistical Supplement, 5 Apr 2024)"
+    source: https://www.rbi.org.in/Scripts/WSSView.aspx?Id=26794
+    source_type: primary (RBI)
+    confidence: high
+    caveat: "none; WSS Id 26794 confirmed as the 5 Apr 2024 issue"
+    verified: "2026-10-14: RBI WSS dated 5 Apr 2024 gives US$ 645,583 million for week ended 29 Mar 2024"
+  - id: major_ports_cargo_fy24
+    split: heldout
+    question: "How much cargo did India's major ports handle in FY2023-24, in tonnes?"
+    answer: 8.1923e+08
+    unit: tonnes
+    tol: 0.01
+    as_written: "819.23 million tonnes (Rajya Sabha answer, 4 Feb 2025)"
+    source: https://indianinfrastructure.com/2024/04/22/indian-major-ports-handle-819-23-mt-of-cargo-during-fy-2024/
+    source_type: secondary (reports Indian Ports Association data); Rajya Sabha PQ 267 of 4 Feb 2025 gives the same figure but its rsdebate.nic.in link now redirects
+    confidence: medium
+    caveat: "a ministry-sourced dataset (dataful.in) gives 819.29 MT (inside tol)"
+    verified: "2026-10-14: 819.23 million tonnes confirmed (Indian Ports Association via Indian Infrastructure)"
+  - id: kotak_pat_fy24
+    split: heldout
+    question: "What was Kotak Mahindra Bank's standalone net profit for FY2023-24, in rupees?"
+    answer: 1.3782e+11
+    unit: INR
+    tol: 0.02
+    as_written: "Rs 13,782 crore (consolidated: Rs 18,213 crore)"
+    source: https://www.kotak.com/content/dam/Kotak/about-us/media-press-releases/2024/Q4FY24_Media-Release.pdf
+    source_type: primary (company release, 4 May 2024)
+    confidence: high
+    caveat: "the question must say standalone; consolidated is very different"
+    verified: "2026-10-14: release (now at kotak.bank.in) states standalone PAT Rs 13,782 crore, consolidated Rs 18,213 crore"
+  - id: tatasteel_rev_fy24
+    split: heldout
+    question: "What was Tata Steel's consolidated revenue from operations for FY2023-24, in rupees?"
+    answer: 2.29171e+12
+    unit: INR
+    tol: 0.02
+    as_written: "Rs 2,29,171 crore (FY23: Rs 2,43,353 crore)"
+    source: https://www.tatasteel.com/media/newsroom/press-releases/india/2024/tata-steel-reports-consolidated-ebitda-of-rs-23-402-crores-for-fy2024/
+    source_type: primary (company release)
+    confidence: high
+    caveat: "total income (Rs 2,30,980 crore) is within 1%, so it would also pass at tol 0.02"
+    verified: "2026-10-14: release states 'Consolidated Revenues for FY2024 were at Rs 2,29,171 crores'"
+  - id: sunpharma_sales_fy24
+    split: heldout
+    question: "What were Sun Pharmaceutical's consolidated gross sales for FY2023-24, in rupees?"
+    answer: 4.77585e+11
+    unit: INR
+    tol: 0.01
+    as_written: "Rs 477,585 million (Rs 47,758.5 crore), up 10.4%"
+    source: https://sunpharma.com/wp-content/uploads/2024/05/Press-Release-Sun-Pharma-Q4FY24-Financial-Result.pdf
+    source_type: primary (company release, 22 May 2024)
+    confidence: high
+    caveat: "total revenue (Rs 48,497 crore) is 1.5% higher; tol tightened to 0.01 so it fails"
+    verified: "2026-10-14: release states 'Gross sales at Rs. 477,585 million, growth of 10.4%'"
+  - id: ntpc_generation_fy24
+    split: heldout
+    question: "How much electricity did the NTPC Group generate in FY2023-24, in kWh (units)?"
+    answer: 4.22e+11
+    unit: units
+    tol: 0.02
+    as_written: "422 billion units (group; standalone 362 BU)"
+    source: https://ntpc.co.in/node/1896
+    source_type: primary (NTPC release)
+    confidence: high
+    caveat: "group vs standalone must be explicit; a March 2024 interim report said \"crossed 400 BU\""
+    verified: "2026-10-14: NTPC release states group generation 422 BU, standalone 362 BU in FY24"
+  - id: fdi_equity_fy24
+    split: heldout
+    question: "What were India's FDI equity inflows in FY2023-24 (DPIIT), in US dollars?"
+    answer: 4.442e+10
+    unit: USD
+    tol: 0.02
+    as_written: "USD 44.42 billion (total FDI incl. reinvested earnings: USD 70.95 billion)"
+    source: https://deccanherald.com/business/fdi-inflows-fall-3-to-44-billion-in-fy24-3044629
+    source_type: secondary (reports DPIIT data)
+    confidence: medium
+    caveat: "equity vs total FDI must be explicit; DPIIT's own factsheet would be the primary source"
+    verified: "2026-10-14: USD 44.42 bn equity / 70.95 bn total, attributed to DPIIT, confirmed by Deccan Herald and Deccan Chronicle"
