@@ -180,7 +180,7 @@ per model, so roles are spread across them:
 - Phase 2 proceeds in parallel; Phase 1 stays "in progress" until all 15 baseline results
   are in.
 - The baseline runs from a git worktree pinned to commit `b557bfe`
-  (`D:/Projects/consultantmaxxing-baseline`, detached HEAD), so Phase 2 changes can't reach
+  (`D:/Projects/consultantmaxxing/consultantmaxxing-baseline`, detached HEAD), so Phase 2 changes can't reach
   it. Gitignored inputs (`.env`, `data/derived`, `.llm_cache`) were copied in once. Each
   result stores `code_version` (commit hash, `-dirty` if tracked files differ); the summary
   lists all versions seen. The driver retries every 20 min when quota is out; its log is
@@ -486,7 +486,7 @@ reviews.
 
 **Run 2 (after fixes)** stopped at the first call: gpt-oss-20b's daily quota was exhausted
 (earlier runs today). The graceful stop worked as designed. It can be finished with
-`cd D:/Projects/consultantmaxxing-smoke && CONSULTANT_MODELS_FILE=models.small.yaml uv run
+`cd D:/Projects/consultantmaxxing/consultantmaxxing-smoke && CONSULTANT_MODELS_FILE=models.small.yaml uv run
 consult resume smoke-asianpaints-2` once the quota refills. A full engagement on the free
 tier needs ~35-60K tokens on one model, i.e. most of a day's quota.
 
@@ -871,7 +871,7 @@ match only our own notes. The shingle checks did not catch #3 and #4 (paraphrase
 they were found by the noun scan.
 
 **Rewrite** (`git filter-repo` via uvx, two blob-callback passes with exact old -> new
-strings; local mirror backup at `D:/Projects/consultantmaxxing-prerewrite-backup.git`,
+strings; local mirror backup at `D:/Projects/consultantmaxxing/consultantmaxxing-prerewrite-backup.git`,
 which still holds the old objects: delete it once satisfied). Rewritten branches (old ->
 new tip): claude-provider ab89e48 -> 45e9728, fix-context-loss 90730b0 -> a6d4e86 (37e1633,
 the earlier scrub commit, became empty and was dropped), main f4b8187 -> e1745ec (local only),
