@@ -295,7 +295,7 @@ following only the README; UI renders a live run; full test suite green.
 - [x] Side-by-side report: `report --compare` (studied 6 / untouched 6 / all 12)
 - [x] Run A, B and C on the same 12 train cases and compare with system-v2 and baseline (C 3.51, baseline 3.34, A 3.23, B 2.98)
 - [x] Confirm C on 6 new train cases: C 3.28, baseline 3.15, C with Opus 3.52; pooled 18 C 3.43 vs baseline 3.28
-- [ ] Wire the 10 verified fresh fact questions in as the held-out fact-finding set
+- [x] Wire the 10 verified fresh fact questions in as the held-out fact-finding set
 
 ## 5b. Rebuild around the single agent (C)
 Start only if the confirmation holds. One tool-using agent replaces the multi-agent
@@ -347,7 +347,11 @@ the default agent is unchanged.
 - [x] One resumable launcher on dev with the comparison table (`consultant.evals.variants`)
 - [x] Run agent, plain Opus, V1-V4 on the 15 dev cases (user-run)
 - [x] Pick on dev: the default agent stays (3.65 vs plain Opus 3.34); V1-V4 stay behind flags
-- [ ] Confirm the default agent vs plain Opus once on the 10 confirmation cases (user-run); no tuning after
+- [x] Found: `skills/` was mined from the 25 dev/confirm cases, so the dev results are contaminated
+- [x] Clean playbooks in `skills_clean/` from the other 18 train cases (profile `agent-clean`)
+- [x] Leakage tests: provenance of every frequency, no phrase only found in the 25
+- [x] Launcher with five tables (`consultant.evals.confirm`)
+- [x] Run agent-clean on the 25 and plain Opus on the 10: agent-clean 3.79 vs 3.43 on the confirmation 10, 3.60 vs 3.38 on 25
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

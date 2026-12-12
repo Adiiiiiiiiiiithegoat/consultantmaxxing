@@ -1,0 +1,22 @@
+{
+ "about": "Case-type playbooks re-mined by hand from the train cases outside dev_split.json. Pages name the cases in data/derived/cases/train. Each claim lists the cases behind one (k/N) line of its playbook, in order.",
+ "mined_from": {
+  "profitability": ["p017", "p039", "p042", "p044", "p046", "p049", "p054", "p056", "p059", "p065", "p068", "p073", "p075"],
+  "market_entry": ["p012", "p081"],
+  "growth": ["p025"],
+  "unconventional": ["p031", "p033"],
+  "pricing": [],
+  "ma_pe": [],
+  "guesstimate": []
+ },
+ "claims": {
+  "profitability": [["p042", "p056", "p068", "p073"], ["p044", "p046", "p065"], ["p017", "p054", "p059"], ["p039", "p075"], ["p049"]],
+  "market_entry": [["p012"], ["p081"]],
+  "growth": [["p025"]],
+  "unconventional": [["p033"], ["p031"]],
+  "pricing": [],
+  "ma_pe": [],
+  "guesstimate": []
+ },
+ "unchanged": ["profitability", "hypothesis_driven", "research_method", "deliverables", "strategy_concepts"]
+}

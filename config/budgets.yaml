@@ -47,6 +47,9 @@ profiles:
   agent-v4:                # the agent plus a "so what?" check before it finishes
     <<: *agent
     so_what: true
+  agent-clean:             # the agent with skills_clean/: playbooks mined without the 25
+    <<: *agent             # development and confirmation cases
+    playbooks: clean
   agent-real:              # real mode (`consult new`): no interviewer, research everything
     <<: *agent
     research_backend: claude  # ddg | claude: Claude's own WebSearch/WebFetch (role

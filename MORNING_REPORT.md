@@ -86,7 +86,7 @@ original resume command says); gpt-oss-120b stays blocked.
 ## Where things are
 - Results: `eval_results/system-train*`, `eval_results/fact_finding*`,
   `eval_results/partner_seeded.json`. Earlier attempts are kept with `-a1/-a2/-old` suffixes.
-- Smoke deliverables: `D:/Projects/consultantmaxxing-smoke/engagements/smoke-asianpaints-2/deliverables/`
+- Smoke deliverables: `D:/Projects/consultantmaxxing/consultantmaxxing-smoke/engagements/smoke-asianpaints-2/deliverables/`
   (that clone is on `overnight-fixes` too).
 - Offline suite: 109 passed (`uv run pytest`), ruff clean.
 
