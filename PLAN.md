@@ -351,7 +351,7 @@ the default agent is unchanged.
 - [x] Clean playbooks in `skills_clean/` from the other 18 train cases (profile `agent-clean`)
 - [x] Leakage tests: provenance of every frequency, no phrase only found in the 25
 - [x] Launcher with five tables (`consultant.evals.confirm`)
-- [ ] Run agent-clean on the 25 and plain Opus on the 10 (user-run); no tuning after
+- [x] Run agent-clean on the 25 and plain Opus on the 10: agent-clean 3.79 vs 3.43 on the confirmation 10, 3.60 vs 3.38 on 25
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

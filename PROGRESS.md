@@ -1359,3 +1359,24 @@ The 10 user-verified fresh questions are now the held-out half of `fact_question
 (`accuracy_heldout` >= 70%). Not run live yet: the new 10 run fresh when `consult eval facts` /
 `python -m consultant.evals.fact_finding` next runs; the old 20 resume from their stored results.
 Offline suite: 207 passed; ruff clean.
+
+## Clean playbooks: agent-clean vs plain Opus (2026-12-12, branch `confirmation`). Final.
+Run once (`consultant.evals.confirm`, Opus agent and judge); nothing tuned after. Stopped twice
+by low memory inside Claude Code, resumed; finished in a plain terminal. Results in
+`eval_results/agent-clean-dev`, `agent-clean-confirm`, `opus-confirm`.
+
+| Set | agent-clean | plain Opus | case wins / losses / ties |
+|---|---|---|---|
+| Development 15 | 3.48 | 3.34 | 10 / 4 / 1 |
+| Confirmation 10 | 3.79 | 3.43 | 8 / 2 / 0 |
+| Dev + confirmation 25 | 3.60 | 3.38 | 18 / 6 / 1 |
+| All 40 held out from their playbooks (adds test split) | 3.54 | 3.40 | 26 / 12 / 2 |
+
+Original agent vs agent-clean on dev 15: 3.65 vs 3.48 (8 / 5 / 2), the upper bound on leakage
+(0.17; it also counts the mining cases the clean set lost).
+
+**Verdict:** the agent beats plain Opus without leaked playbooks, on the untouched confirmation
+10 and on all 25. On the 25 it wins structure, hypotheses, evidence, maths, key insight and
+recommendation; it loses communication on every set (all 40: 3.62 vs 3.92, 2 wins / 14 losses).
+Across all 40, key insight (3.02 vs 3.08) and recommendation (3.35 each) are level: the gap the
+insight variants targeted shows on the test split, not on the 25.
