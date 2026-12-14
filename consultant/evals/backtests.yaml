@@ -3,8 +3,8 @@
 # (undated sources are skipped). Pick events after the models' training cutoff where
 # possible; otherwise the date restriction limits, but cannot remove, hindsight.
 #
-# STATUS: outcomes below were written from memory on 2026-10-13 and are NOT yet verified.
-# Verify each `outcome` against a primary source and set `verified: true` before running.
+# STATUS: outcomes verified 2026-12-15 against the sources listed per entry (Ola's outcome
+# was corrected: it kept the full-year FY25 lead but lost the monthly lead).
 backtests:
   - id: india_gdp_fy25
     as_of: "2024-12-31"
@@ -12,29 +12,45 @@ backtests:
       As of end-2024, will India's real GDP growth for FY2024-25 (April 2024 to March 2025)
       come in at 7% or more? What are the main drivers and risks?
     outcome: >
-      NSO's provisional estimate (May 2025) put FY2024-25 real GDP growth at about 6.5%,
-      below 7%, after a slowdown in Q2 FY25 (urban consumption, weaker manufacturing).
+      No. NSO's provisional estimate (30 May 2025) put FY2024-25 real GDP growth at 6.5%,
+      below 7%, after a slowdown in Q2 FY25 (5.4%) driven by weak urban consumption and
+      manufacturing; Q4 recovered to 7.4%.
     key_points: ["growth below 7%", "Q2 FY25 slowdown", "urban consumption weakness"]
-    verified: false
+    sources:
+      - https://pib.gov.in/PressReleasePage.aspx?PRID=2132688
+      - https://www.mospi.gov.in/sites/default/files/press_release/NAD_PR_30may2025.pdf
+    verified: true
   - id: ola_e2w_share_fy25
     as_of: "2024-09-30"
     question: >
       As of September 2024, should investors expect Ola Electric to remain India's
       largest electric two-wheeler seller through March 2025? What would change that?
     outcome: >
-      No. Ola's monthly share fell sharply in late 2024 and early 2025 amid service
-      complaints and competition; TVS and Bajaj overtook it in monthly registrations.
-    key_points: ["loses leadership", "service/quality complaints", "TVS and Bajaj gain"]
-    verified: false
+      Only on a full-year basis. Ola stayed first for FY25 as a whole (about 30% of Vahan
+      registrations, down from about 36% in FY24), but lost the monthly lead to Bajaj and
+      TVS in December 2024, February 2025 (fourth by Vahan, partly a registration backlog)
+      and March 2025 (third), amid service complaints and stronger legacy competition.
+    key_points: ["loses monthly leadership to TVS and Bajaj", "full-year share falls but stays first",
+                 "service/quality complaints"]
+    sources:
+      - https://www.business-standard.com/industry/auto/bajaj-auto-e2ws-on-full-charge-in-fy25-ola-electric-s-lead-flickers-125033000539_1.html
+      - https://www.autocarpro.in/analysis-sales/bajaj-auto-is-no-1-in-february-e2w-sales-cross-a-million-units-for-the-first-time-in-a-fiscal-125187
+      - https://inc42.com/buzz/ev-2-wheeler-registrations-cross-1-lakh-mark-in-march-bajaj-tvs-motor-continue-dominance
+      - https://yourstory.com/2025/04/ola-electric-fy25-retail-sales-at-3-44-005-units
+    verified: true
   - id: indusind_risks_2025
     as_of: "2025-01-31"
     question: >
       As of January 2025, what are the most important risks for IndusInd Bank's earnings
       and capital over the next six months?
     outcome: >
-      In March 2025 the bank disclosed accounting discrepancies in its derivatives
-      portfolio (an adverse impact of roughly 2-2.5% of net worth), followed by management
-      changes; microfinance stress was also a material drag.
+      On 10 March 2025 the bank disclosed accounting discrepancies in its derivatives
+      portfolio (an adverse impact of about 2.35% of net worth, 2.27% after PwC's review).
+      It posted a Q4 FY25 loss of about Rs 2,329 crore, with over 70% of retail slippages
+      from microfinance, and the CEO and deputy CEO resigned on 29 April 2025.
     key_points: ["derivatives accounting discrepancy", "microfinance stress",
                  "governance/management risk"]
-    verified: false
+    sources:
+      - https://www.business-standard.com/markets/news/indusind-bank-s-net-worth-to-take-2-35-hit-over-account-discrepancies-125031001198_1.html
+      - https://www.business-standard.com/companies/news/indusind-bank-posts-rs-2329-cr-loss-on-provisions-accounting-discrepancies-125052101905_1.html
+    verified: true

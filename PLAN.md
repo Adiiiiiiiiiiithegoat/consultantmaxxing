@@ -242,9 +242,9 @@ sandbox values; every slide has an action title.
   restricted to on/before it), scored against the outcome
 - [x] `EVAL_REPORT.md` generator: per-dimension scores, system vs baseline, tokens per run,
   failure analysis by layer, gate verdict
-- [ ] (deferred, paid key) Verify the 3 backtest outcomes, then run backtests
-- [ ] (deferred, paid key) Iterate on a 5-case train subset; final run on the 15 test cases
-  + baseline; write EVAL_REPORT.md
+- [x] Verify the 3 backtest outcomes (sources in backtests.yaml; Ola's outcome corrected)
+- [ ] Run the 3 backtests on the agent (user-run)
+- [x] Final run on the 15 test cases + baseline; EVAL_REPORT-test.md (done in 5b: 3.42 vs 3.21)
 
 **Gate:** system beats baseline on aggregate judge score and on at least 6 of 9
 rubric dimensions; report written. If not, iterate on the weakest layer (max 3
@@ -352,6 +352,16 @@ the default agent is unchanged.
 - [x] Leakage tests: provenance of every frequency, no phrase only found in the 25
 - [x] Launcher with five tables (`consultant.evals.confirm`)
 - [x] Run agent-clean on the 25 and plain Opus on the 10: agent-clean 3.79 vs 3.43 on the confirmation 10, 3.60 vs 3.38 on 25
+
+## 5d. Wrap-up after the legacy deletion (2026-12-15)
+- [x] Push main (68 commits; joined the PR #1 merge on origin)
+- [x] README rewritten for the single agent on Claude (models files, profiles, results)
+- [x] Communication variant behind profile `agent-concise`: each caveat once, capped lists, ~350 words
+- [ ] Fresh clone: `uv sync` + offline suite green
+- [ ] Live smoke from the fresh clone: `consult new` real mode, `consult ui` renders it (user-run)
+- [ ] Fact-finding gate on the 10 fresh held-out questions (user-run)
+- [ ] agent-concise on the dev 15 vs agent-clean and plain Opus (user-run)
+- [ ] Adopt concise as default if communication rises and overall doesn't fall; else keep it behind the flag
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

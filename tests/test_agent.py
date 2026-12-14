@@ -523,9 +523,15 @@ def test_backtests_run_the_agent_as_of_the_date_on_duckduckgo(tmp_path, monkeypa
     monkeypatch.setattr(backtests, "OUT", tmp_path / "bt")
     monkeypatch.setattr(backtests, "ROOT", tmp_path)
     (tmp_path / "eval_results").mkdir()
-    out = backtests.run(llm=Scorer([]), web=WEB, root=tmp_path / "eng")
+    import yaml
+    real = yaml.safe_load(backtests.BACKTESTS.read_text(encoding="utf-8"))
+    assert all(b["verified"] and b["sources"] for b in real["backtests"])  # checked 2026-12-15
+    path = tmp_path / "bt.yaml"                    # the same three, unverified, for the skip
+    path.write_text(yaml.safe_dump({"backtests": [b | {"verified": False}
+                                                  for b in real["backtests"]]}))
+    out = backtests.run(path=path, llm=Scorer([]), web=WEB, root=tmp_path / "eng")
     assert out["done"] == 0 and len(out["skipped_unverified"]) == 3   # all unverified
-    out = backtests.run(include_unverified=True, llm=Scorer(turns * 3), web=WEB,
+    out = backtests.run(path=path, include_unverified=True, llm=Scorer(turns * 3), web=WEB,
                         root=tmp_path / "eng")
     assert out["done"] == 3 and out["calls_correct"] == 3
     assert abs(out["key_point_recall"] - 2 / 3) < 1e-9
@@ -562,3 +568,37 @@ def test_rejudge_rescores_a_finished_run_without_rerunning_it(tmp_path, monkeypa
                                                               for k in judged)
     assert new["scores"]["efficiency"] == row["scores"]["efficiency"]  # measured: unchanged
     assert set(llm.calls) == {"ProcessVerdict", "OutcomeVerdict"}   # judge calls only
+
+
+def test_concise_profile_changes_only_the_write_up(tmp_path, fake_research):
+    import pydantic
+
+    from consultant.agents import storyliner
+    from consultant.deliverables import answer_md
+
+    class ConciseLLM(AgentLLM):
+        def structured(self, role, msgs, schema):
+            if schema.__name__ in ("StoryDraft", "ConciseDraft"):
+                self.story_systems = [*getattr(self, "story_systems", []),
+                                      (schema.__name__, msgs[0]["content"])]
+            return super().structured(role, msgs, schema)
+
+        ConciseDraft = AgentLLM.StoryDraft
+
+    runs = {}
+    for prof in ("agent-clean", "agent-concise"):
+        llm = ConciseLLM(CASE_TURNS)
+        ag, ws, _ = case_agent(tmp_path, llm, profile=prof, eid=prof)
+        ag.run()
+        runs[prof] = (llm, ws)
+    (plain, _), (concise, ws) = runs["agent-clean"], runs["agent-concise"]
+    assert plain.prompts == concise.prompts                      # same investigation: cache replays
+    assert plain.story_systems == [("StoryDraft", plain.story_systems[0][1])]
+    assert storyliner.CONCISE not in plain.story_systems[0][1]
+    assert concise.story_systems == [("ConciseDraft", plain.story_systems[0][1]
+                                      + storyliner.CONCISE)]
+    d = concise.StoryDraft("")
+    with pytest.raises(pydantic.ValidationError):                # caveat lists are capped
+        storyliner.ConciseDraft(**d | {"risks": ["a", "b", "c", "d"]})
+    md = answer_md(ws, storyliner.Draft(**d))                    # empty sections are left out
+    assert "## Risks" in md and "## Open questions" not in md and "- none" not in md

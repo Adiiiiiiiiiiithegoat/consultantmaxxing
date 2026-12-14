@@ -282,3 +282,34 @@ start unless the agent, baseline and judge roles are on Opus and the earlier run
 prints no table until every case is scored.
 Expected time: about 100 minutes for agent-clean, scaled from about an hour per 15 cases; plain
 Opus is shorter.
+
+## Wrap-up runs (2026-12-15), in this order; each is resumable, rerun the same line after a stop
+Run in a plain PowerShell terminal (not inside Claude Code: low memory has killed runs there).
+
+1. Live smoke from a fresh clone (README check + the agent after the legacy deletion), and the
+   dashboard while it runs (second terminal, same folder: `uv run consult ui`):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing-fresh; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult new "Why did Asian Paints' EBITDA margin change in FY25, and what should it do?" --name smoke-fresh
+```
+   Pass: deliverables in `engagements\smoke-fresh\deliverables\`, "Validation: passed" (or
+   flags listed in validation.json), and the dashboard shows the agent's steps and facts.
+
+2. Fact-finding gate (the 10 fresh held-out questions run fresh; the 20 dev resume):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run python -m consultant.evals.fact_finding
+```
+   Pass: `accuracy_heldout` >= 0.70 and `verifier_rate` >= 0.90 in the printed summary.
+
+3. Backtests (3 real-mode runs as of a past date, DuckDuckGo with date filter):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run consult eval backtests
+```
+   Reported, not gated: calls correct out of 3 and key-point recall.
+
+4. Communication variant on the dev 15 (only the write-up differs from agent-clean, so the
+   investigation should replay from the disk cache; new calls are the write-up and the judge):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude-opus-agent.yaml"; uv run consult eval system --split dev --n 15 --name concise-dev --profile agent-concise; uv run python -c "from consultant.evals.variants import table; print(table(['agent-clean-dev','concise-dev','opus-dev']))"
+```
+   Rule, set before the run: adopt `concise` as the default if communication rises and the
+   overall mean does not fall versus agent-clean-dev (3.48); otherwise it stays behind the flag.

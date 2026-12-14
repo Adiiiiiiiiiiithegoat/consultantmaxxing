@@ -1398,3 +1398,26 @@ into `consultant/agent.py`.
   calls them; harmless) and the workspace's issue-tree/hypothesis fields (old engagements load).
 Tests: legacy-only tests removed; backtests and rejudge re-tested on the agent; dashboard test
 runs on an agent engagement. Offline suite: 182 passed; ruff clean. Not run live.
+
+## Wrap-up (2026-12-15, main)
+- Pushed main (68 commits); origin had GitHub's merge of PR #1, whose parents were both already
+  in main, so it was merged in with no file changes.
+- **Backtests verified** against sources (listed per entry in `backtests.yaml`). GDP FY25 6.5%
+  (MoSPI 30 May 2025) and IndusInd's derivatives hit (2.35% of net worth, 2.27% after PwC; Q4
+  FY25 loss; microfinance slippages; CEO and deputy CEO resigned) held. Ola's outcome was wrong
+  as written ("lost leadership"): it kept the full-year FY25 lead (about 30%) but lost the
+  monthly lead in Dec 2024, Feb and Mar 2025. Outcome and key points corrected. The backtest
+  test now uses its own unverified copy instead of assuming the real file is unverified.
+- **README** rewritten: it still described the old pipeline (issue tree, dev/full profiles, Groq
+  first, `eval tokens`). Now: the single agent, models files with Claude recommended, the
+  agent profiles, headline results.
+- **Communication variant** (`agent-concise`, flag `concise`, off by default). The judge's
+  communication notes on the agent's train and dev runs (33 cases) say the same thing every
+  time: answer-first and well structured, but long and repetitive, with the same caveat across
+  confidence, would-change, risks, next steps and open questions, plus context statistics and
+  false precision. Plain Opus scores 3.87 there vs 3.60 for agent-clean. The flag adds a
+  concision rule to the storyliner (each point once; risks, next steps and open questions at
+  most 3 each; about 350 words) and caps those lists in the schema. Only the write-up changes, so
+  the investigation replays from cache. Empty sections are now left out of the client answer
+  instead of "- none" (all profiles). Not run live; command and adoption rule in DEFERRED_EVALS.md.
+Offline suite: 183 passed; ruff clean.

@@ -72,6 +72,28 @@ STORY_SYS = (
     "no repeats.\n\nHOUSE STYLE:\n")
 
 
+class ConciseDraft(StoryDraft):
+    """StoryDraft with short caveat lists (profile flag `concise`)."""
+    risks: list[str] = Field(max_length=3)
+    next_steps: list[str] = Field(max_length=3)
+    open_questions: list[str] = Field(max_length=3)
+
+
+# The judge's communication notes on the agent (train and dev runs) agree: answer-first and
+# well structured, but long, with the same caveat restated across confidence, would-change,
+# risks, next steps and open questions, plus context statistics and false precision.
+CONCISE = (
+    "\n\nCONCISE: the reader is a busy CEO. Keep the client-facing text (everything but the "
+    "slides) under about 350 words. Say each point once, in one place: the confidence reason "
+    "names the main uncertainty; 'would change' lists findings not already named there; "
+    "risks are what could go wrong in carrying out the recommendation, not gaps in the "
+    "evidence; next steps are actions; open questions only for gaps not already named "
+    "(often none). At most 3 risks, 3 next steps and 3 open questions, one line each. Each "
+    "argument: its action title and 1-3 sentences with only the numbers that decide it. "
+    "Leave out context or market statistics that don't change the recommendation, and give "
+    "estimates the precision they can bear (about 12 million, not 11,694,125).")
+
+
 REVISE = (
     "Revise your previous draft; don't start over. Keep its recommendation unless a BLOCKING "
     "issue shows the evidence contradicts it (then change it and say why in the confidence "
@@ -80,16 +102,17 @@ REVISE = (
 
 
 def write(llm, brief: str, review: str = "", role: str = "storyliner",
-          previous: Draft | None = None) -> Draft:
+          previous: Draft | None = None, concise: bool = False) -> Draft:
     """A first draft from the brief, or (with `review`) a revision of `previous`: written from
     scratch each round, drafts flipped back and forth with the partner's counterarguments."""
-    system = STORY_SYS + playbooks.load("deliverables")
+    system = STORY_SYS + playbooks.load("deliverables") + (CONCISE if concise else "")
     user = brief
     if review:
         prev = f"YOUR PREVIOUS DRAFT:\n{render_text(previous)}\n\n" if previous else ""
         user = f"{brief}\n\n{prev}PARTNER REVIEW OF YOUR PREVIOUS DRAFT:\n{review}\n\n{REVISE}"
     return llm.structured(role, [{"role": "system", "content": system},
-                                 {"role": "user", "content": user}], StoryDraft)
+                                 {"role": "user", "content": user}],
+                          ConciseDraft if concise else StoryDraft)
 
 
 def render_text(d: Draft) -> str:

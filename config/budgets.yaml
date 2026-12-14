@@ -47,6 +47,10 @@ profiles:
   agent-clean:             # the agent with skills_clean/: playbooks mined without the 25
     <<: *agent             # development and confirmation cases
     playbooks: clean
+  agent-concise:           # agent-clean with the concise write-up (communication variant;
+    <<: *agent             # only the write-up prompt changes, so the investigation replays
+    playbooks: clean       # from the disk cache on cases agent-clean already ran)
+    concise: true
   agent-real:              # real mode (`consult new`): no interviewer, research everything
     <<: *agent
     research_backend: claude  # ddg | claude: Claude's own WebSearch/WebFetch (role

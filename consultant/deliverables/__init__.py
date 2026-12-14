@@ -67,9 +67,11 @@ def answer_md(ws, d: Draft) -> str:
             f"{d.confidence}.** {client(d.confidence_reason)}\n\n"
             + (f"**What would change this:**\n{_bullets(map(client, d.would_change))}\n\n"
                if d.would_change else "")
-            + f"## Why\n{args}\n\n## Risks\n{_bullets(map(client, d.risks))}\n\n"
-            f"## Next steps\n{_bullets(map(client, d.next_steps))}\n\n"
-            f"## Open questions\n{_bullets(map(client, open_questions(ws, d)))}")
+            + f"## Why\n{args}"
+            + "".join(f"\n\n## {head}\n{_bullets(map(client, items))}"
+                      for head, items in (("Risks", d.risks), ("Next steps", d.next_steps),
+                                          ("Open questions", open_questions(ws, d)))
+                      if items))
 
 
 def ref_label(ws, ref: str) -> str:

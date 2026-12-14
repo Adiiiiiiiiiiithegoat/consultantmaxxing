@@ -19,6 +19,7 @@ Variants (profile flags, all off by default; budgets.yaml `agent-v1`..`agent-v4`
                     The agent then verifies that answer (V1: n = 1, V3: n = 3). Its question
                     cap counts only the questions asked after the first answer.
   playbooks: false  no playbooks in the system prompt (V2)
+  concise: true     the write-up says each caveat once, short lists, ~350 words (storyliner)
   so_what: true     before finishing, the agent answers three "so what?" questions about its
                     draft answer and may act on them (V4)
 """
@@ -482,7 +483,8 @@ class Agent:
         with self.llm.scoped(self.write_budget):
             try:
                 draft = storyliner.Draft(**ws.step("story0", lambda: storyliner.write(
-                    self.llm, brief, role=self.role).model_dump()))
+                    self.llm, brief, role=self.role,
+                    concise=self.prof.get("concise", False)).model_dump()))
                 if self.prof.get("partner"):  # one review, one revision, the better one ships
                     reviewed = []
                     rv = partner.Review(**ws.step("review0", lambda: self._review(draft)))
@@ -490,7 +492,7 @@ class Agent:
                     if rv.verdict != "approve":
                         d1 = storyliner.Draft(**ws.step("story1", lambda: storyliner.write(
                             self.llm, brief, partner.format_review(rv), role=self.role,
-                            previous=draft).model_dump()))
+                            previous=draft, concise=self.prof.get("concise", False)).model_dump()))
                         reviewed.append((d1, partner.Review(**ws.step(
                             "review1", lambda: self._review(d1)))))
                     k = best_reviewed(reviewed)
