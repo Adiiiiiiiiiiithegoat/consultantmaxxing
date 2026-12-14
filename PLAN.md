@@ -357,7 +357,7 @@ the default agent is unchanged.
 - [x] Push main (68 commits; joined the PR #1 merge on origin)
 - [x] README rewritten for the single agent on Claude (models files, profiles, results)
 - [x] Communication variant behind profile `agent-concise`: each caveat once, capped lists, ~350 words
-- [ ] Fresh clone: `uv sync` + offline suite green
+- [x] Fresh clone: `uv sync` + offline suite green (176 passed; 7 skipped need the private casebook)
 - [ ] Live smoke from the fresh clone: `consult new` real mode, `consult ui` renders it (user-run)
 - [ ] Fact-finding gate on the 10 fresh held-out questions (user-run)
 - [ ] agent-concise on the dev 15 vs agent-clean and plain Opus (user-run)
