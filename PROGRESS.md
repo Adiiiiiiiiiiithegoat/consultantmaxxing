@@ -1421,3 +1421,25 @@ runs on an agent engagement. Offline suite: 182 passed; ruff clean. Not run live
   the investigation replays from cache. Empty sections are now left out of the client answer
   instead of "- none" (all profiles). Not run live; command and adoption rule in DEFERRED_EVALS.md.
 Offline suite: 183 passed; ruff clean.
+
+## Wrap-up runs (2026-12-18, user-run, all four in parallel; ~1 h, 5-hour window 5% -> ~60%)
+- **Smoke from a fresh clone** (`smoke-fresh`, real mode, Claude): validation passed, no flags,
+  18 formulas / 60 inputs. The README path works end to end. UI render not reported.
+- **Backtests:** 3/3 calls correct, key-point recall 1.0. Caveat: all three events are before
+  the models' training cutoff, so the as-of date filter limits but cannot remove hindsight;
+  this shows the as-of pipeline works more than it shows forecasting skill.
+- **Fact-finding gate FAILED:** held-out 30% (3/10), gate 70%; verifier 0.99, no unsourced
+  facts. Not comparable with dev 75%, which is stored Groq results from October (only the 10
+  held-out ran on Claude). Mechanical pattern, read from outcomes only (ids, spend, answer
+  present), not from the questions or answers: 6 of 7 misses returned no value, 4 of them
+  after 20-23.5K of the 25K per-question token cap with 1-2 searches (cap sized for Groq;
+  Claude prompts are larger), and one returned a value off by many orders of magnitude (unit
+  conversion). Plan, to keep the held-out 10 clean: rerun the 20 dev questions on Claude under
+  a new name, fix only failures that reproduce there, then rerun the held-out 10 once.
+- **agent-concise on dev 15:** 3.43 vs agent-clean 3.48 (plain Opus 3.34); communication 4.00
+  vs 3.60 (above plain Opus 3.87); answers 500 vs 1,208 words. By the pre-set rule: not
+  adopted, stays behind the flag. But the run did not isolate the write-up as designed: only
+  5 of 15 investigations replayed from cache (the rest diverged, most likely on research
+  fetches, so the agent's findings differed). On those 5, where only the write-up differs:
+  3.51 vs 3.33, key insight 3.0 vs 2.8. Too few to decide; the clean test is the concise
+  write-up on agent-clean-dev's saved investigations.
