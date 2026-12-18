@@ -313,3 +313,19 @@ cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE=
 ```
    Rule, set before the run: adopt `concise` as the default if communication rises and the
    overall mean does not fall versus agent-clean-dev (3.48); otherwise it stays behind the flag.
+
+## Follow-up runs (2026-12-18), can run in parallel; each resumable
+5. Fact-finding dev half on Claude (fresh folder; held-out half NOT run yet):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run python -m consultant.evals.fact_finding --name fact-claude --split dev
+```
+   Diagnostic, not the gate: shows whether the held-out failure pattern (no value after the
+   25K per-question token cap; unit blow-ups) reproduces on dev. Fixes are made on dev only;
+   then the held-out half runs once into the same folder (`--split heldout`).
+
+6. Concise write-up on agent-clean's saved dev investigations (write-up, repair and judge only):
+```
+cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude-opus-agent.yaml"; uv run python -m consultant.evals.rewrite agent-clean-dev concise-rw-dev agent-concise; uv run python -c "from consultant.evals.variants import table; print(table(['agent-clean-dev','concise-rw-dev','opus-dev']))"
+```
+   Rule, set before the run (same as before): adopt `concise` as the default if communication
+   rises and the overall mean does not fall below agent-clean-dev's 3.48.

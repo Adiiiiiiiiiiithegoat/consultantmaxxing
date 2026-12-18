@@ -360,11 +360,15 @@ the default agent is unchanged.
 - [x] Fresh clone: `uv sync` + offline suite green (176 passed; 7 skipped need the private casebook)
 - [x] Live smoke from the fresh clone: `consult new` real mode, validation passed (UI render not reported)
 - [x] Fact-finding gate on the 10 fresh held-out questions: FAILED, 30% (dev 75% is old Groq results)
-- [ ] Rerun the 20 dev fact questions on Claude under a new name; fix only what fails there (token cap, units)
+- [x] Fact-finding `--name` / `--split` options (fresh folder, dev half first)
+- [ ] Rerun the 20 dev fact questions on Claude (`fact-claude`, user-run)
+- [ ] Fix only what fails on dev (token cap, units)
 - [ ] Rerun the held-out 10 once after the dev fixes
 - [x] agent-concise on the dev 15: communication 3.60 -> 4.00, overall 3.48 -> 3.43; only 5/15 investigations replayed
 - [x] Rule applied: not adopted, stays behind the flag (overall fell)
-- [ ] Controlled rerun: concise write-up on agent-clean-dev's saved investigations, same judge (write-up only)
+- [x] Write-up-only rerun tool (`consultant.evals.rewrite`): copies saved investigations, redoes write-up + judge
+- [ ] Controlled rerun: concise write-up on agent-clean-dev's saved investigations (`concise-rw-dev`, user-run)
+- [ ] Apply the rule to it: adopt if communication rises and overall >= 3.48
 
 ## 6. Later (not in this build)
 - Switch roles to Claude via config and re-run evals to measure the gain

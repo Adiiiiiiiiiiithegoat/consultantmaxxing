@@ -1,11 +1,13 @@
 """Phase 2 gate eval: the Research Associate answers 30 factual questions from the open web
 (20 dev, 10 held out).
 Scores: accuracy within tolerance, citation-verifier pass rate, and sourced-eligibility.
-Resumable per question. Usage: uv run python -m consultant.evals.fact_finding [--dev] [n]
+Resumable per question. Usage:
+  uv run python -m consultant.evals.fact_finding [--dev] [n] [--name NAME] [--split dev|heldout]
+--name writes to eval_results/NAME (a fresh run, e.g. on another models file); --split runs
+only that half of the 30, so dev can be run and fixed before the held-out half.
 """
 
 import json
-import sys
 from pathlib import Path
 
 import yaml
@@ -33,12 +35,16 @@ def score(value: float | None, unit: str, q: dict) -> tuple[bool, float | None]:
     return err <= q["tol"], got
 
 
-def run(limit: int | None = None, dev: bool = False) -> dict:
-    out = OUT.with_name("fact_finding_dev") if dev else OUT
+def run(limit: int | None = None, dev: bool = False, name: str | None = None,
+        only: str | None = None) -> dict:
+    out = OUT.with_name(name) if name else OUT.with_name("fact_finding_dev") if dev else OUT
     out.mkdir(parents=True, exist_ok=True)
     src = QUESTIONS.with_name("fact_questions_dev.yaml") if dev else QUESTIONS
-    qs = yaml.safe_load(src.read_text(encoding="utf-8"))["questions"][:limit]
-    tracer = Tracer(run_id="eval-fact-finding" + ("-dev" if dev else ""))
+    qs = yaml.safe_load(src.read_text(encoding="utf-8"))["questions"]
+    split = {q["id"]: q.get("split", "dev") for q in qs}
+    qs = [q for q in qs if only is None or split[q["id"]] == only][:limit]
+    tracer = Tracer(run_id=f"eval-{name}" if name else
+                    "eval-fact-finding" + ("-dev" if dev else ""))
     llm = LLM(tracer=tracer)
     web = Web(tracer=tracer)
     store = FactStore(out / "facts.sqlite")
@@ -67,17 +73,16 @@ def run(limit: int | None = None, dev: bool = False) -> dict:
               f"facts={len(res.facts)} verified={ver['verified']}/{ver['verified'] + ver['failed']}"
               f" spent={res.spent}", flush=True)
     rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*.json"))
-            if p.name != "summary.json"]
+            if p.name != "summary.json" and p.stem in split]
     total_v = sum(r["verification"]["verified"] for r in rows)
     total_f = sum(r["verification"]["failed"] for r in rows)
     unsourced = store.db.execute("SELECT COUNT(*) FROM facts WHERE verified = 1 AND "
                                  "(source_url = '' OR quote = '')").fetchone()[0]
-    split = {q["id"]: q.get("split", "dev") for q in qs}
 
     def acc(which: str | None) -> float | None:
         rs = [r for r in rows if which is None or split.get(r["id"]) == which]
         return sum(r["correct"] for r in rs) / len(rs) if rs else None
-    summary = {"done": len(rows), "total": len(qs),
+    summary = {"done": len(rows), "total": len(split),
                # headline: questions never inspected while fixing (see fact_questions.yaml)
                "accuracy_heldout": acc("heldout"), "accuracy_dev": acc("dev"),
                "accuracy": acc(None),
@@ -89,5 +94,11 @@ def run(limit: int | None = None, dev: bool = False) -> dict:
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--dev"]
-    print(json.dumps(run(int(args[0]) if args else None, dev="--dev" in sys.argv), indent=1))
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("n", nargs="?", type=int)
+    ap.add_argument("--dev", action="store_true", help="the 3-question dev file")
+    ap.add_argument("--name")
+    ap.add_argument("--split", choices=["dev", "heldout"])
+    a = ap.parse_args()
+    print(json.dumps(run(a.n, dev=a.dev, name=a.name, only=a.split), indent=1))

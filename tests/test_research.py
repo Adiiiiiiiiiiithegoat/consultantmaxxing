@@ -384,6 +384,13 @@ def test_fact_gate_split_and_heldout_accuracy(tmp_path, monkeypatch, capsys):
     assert s["accuracy_dev"] == 1.0 and s["accuracy_heldout"] == 0.0 and s["accuracy"] == 0.5
     log = capsys.readouterr().out
     assert "a: OK" in log and "b: done (held out)" in log and "want=7" not in log
+    # --name: a fresh folder; --split: dev first, then the held-out half into the same folder
+    s = ff.run(name="claude-run", only="dev")
+    assert (tmp_path / "claude-run" / "a.json").exists()
+    assert not (tmp_path / "claude-run" / "b.json").exists()
+    assert s["done"] == 1 and s["total"] == 2 and s["accuracy_heldout"] is None
+    s = ff.run(name="claude-run", only="heldout")
+    assert s["done"] == 2 and s["accuracy_dev"] == 1.0 and s["accuracy_heldout"] == 0.0
 
 
 def test_held_out_questions_are_the_verified_fresh_ten():

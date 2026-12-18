@@ -602,3 +602,31 @@ def test_concise_profile_changes_only_the_write_up(tmp_path, fake_research):
         storyliner.ConciseDraft(**d | {"risks": ["a", "b", "c", "d"]})
     md = answer_md(ws, storyliner.Draft(**d))                    # empty sections are left out
     assert "## Risks" in md and "## Open questions" not in md and "- none" not in md
+
+
+def test_rewrite_reruns_only_the_write_up_on_a_saved_investigation(tmp_path, fake_research):
+    from consultant.evals import rewrite
+
+    class Rewriter(AgentLLM):
+        def structured(self, role, msgs, schema):
+            assert schema.__name__ not in ("AgentTurn", "BriefOut"), "investigation re-ran"
+            return super().structured(role, msgs, schema)
+
+        ConciseDraft = AgentLLM.StoryDraft
+
+    src = tmp_path / "src"
+    src.mkdir()
+    ag, ws, _ = case_agent(src, AgentLLM(CASE_TURNS), profile="agent-clean", eid="case-x")
+    ag.run()
+    assert (src / "case-x" / "deliverables").exists() and "story0" in ws.state.steps_done
+    new = rewrite.prepare(src / "case-x", tmp_path / "dst", "agent-concise")
+    assert new.state.profile == "agent-concise" and new.state.steps_done == ["verify"]
+    assert not (tmp_path / "dst" / "case-x" / "deliverables").exists()
+    assert new.state.notes["agent_final"] == ws.state.notes["agent_final"]
+    llm = Rewriter([])                                           # no agent turns scripted
+    ag2, ws2, _ = case_agent(tmp_path / "dst", llm, eid="case-x")
+    out = ag2.run()
+    assert "ConciseDraft" in llm.calls and "StoryDraft" not in llm.calls
+    assert out["final"] == ws.state.notes["agent_final"] and ws2.state.deliverables
+    again = rewrite.prepare(src / "case-x", tmp_path / "dst", "agent-concise")
+    assert "deliver" in again.state.steps_done                   # resumable: not re-prepared

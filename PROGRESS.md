@@ -1443,3 +1443,14 @@ Offline suite: 183 passed; ruff clean.
   fetches, so the agent's findings differed). On those 5, where only the write-up differs:
   3.51 vs 3.33, key insight 3.0 vs 2.8. Too few to decide; the clean test is the concise
   write-up on agent-clean-dev's saved investigations.
+
+## Follow-up tooling (2026-12-18)
+- `fact_finding --name NAME --split dev|heldout`: a fresh output folder (so the Claude run doesn't
+  resume October's Groq results) and one half at a time (dev first; held-out once, after dev
+  fixes). Summary always covers whatever is in the folder. Test extended.
+- `consultant/evals/rewrite.py`: write-up-only rerun. Copies a finished eval's workspaces (not
+  deliverables), drops the write-up steps, sets the new profile and runs the usual case runner;
+  the saved final answer, interview and verification are reused, so only the write-up, repair and
+  judge make calls. Dry run on the 15 agent-clean-dev workspaces: all prepare. Test: no agent
+  turn re-runs, the concise schema is used, prepare is idempotent.
+Offline suite: 184 passed; ruff clean.
