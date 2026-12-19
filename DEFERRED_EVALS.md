@@ -331,7 +331,7 @@ cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE=
    rises and the overall mean does not fall below agent-clean-dev's 3.48.
 
 ## Fact-finding after the page-token fix (2026-12-19)
-Results of 5 and 6 are in PROGRESS.md. Run 7 first; run 8 only if dev looks healthy (no
+Results of 5 and 6 are in PROGRESS.md. Run 7 done 2026-12-19 (85%, 95% after the unit fix); run 8 only if dev looks healthy (no
 "research budget cap" briefs left). Both go into the new folder, so the pre-fix files aren't resumed.
 7. `cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run python -m consultant.evals.fact_finding --name fact-claude-v2 --split dev`
 8. `cd D:\Projects\consultantmaxxing\consultantmaxxing; $env:CONSULTANT_MODELS_FILE="models.claude.yaml"; uv run python -m consultant.evals.fact_finding --name fact-claude-v2 --split heldout`

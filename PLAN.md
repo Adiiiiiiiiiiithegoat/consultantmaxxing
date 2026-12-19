@@ -363,7 +363,8 @@ the default agent is unchanged.
 - [x] Fact-finding `--name` / `--split` options (fresh folder, dev half first)
 - [x] Rerun the 20 dev fact questions on Claude (`fact-claude`): 35%; 12 of 13 misses stopped at the token cap
 - [x] Fix: page-reading tokens on their own counter (remote Haiku extractor ate ~18K of the 25K cap)
-- [ ] Rerun dev with the fix (`fact-claude-v2 --split dev`, user-run)
+- [x] Rerun dev with the fix (`fact-claude-v2 --split dev`): 85%, no cap-stopped briefs
+- [x] Fix: unit conversion multiplied every scale word ('million ... crore' 10^7 too big); dev rescored 95%
 - [ ] Then the held-out 10 once into the same folder (`--split heldout`)
 - [x] agent-concise on the dev 15: communication 3.60 -> 4.00, overall 3.48 -> 3.43; only 5/15 investigations replayed
 - [x] Rule applied: not adopted, stays behind the flag (overall fell)

@@ -1473,3 +1473,17 @@ Offline suite: 184 passed; ruff clean.
   Test with a remote extractor: one query before the fix, several after.
 - Next: rerun dev into `fact-claude-v2`, then held-out once (DEFERRED_EVALS 7-8).
 Offline suite: 185 passed; ruff clean.
+
+## Fact-finding dev after the fix (2026-12-19)
+- `fact-claude-v2` dev 20: 85% (35% before), verifier 98%, unsourced 0. No brief stopped at
+  the cap; page reading took 0-29K tokens a question on its own counter, reasoning 2.5-15K.
+- Two of the three misses were one bug: the brief's unit restated the figure in a second scale
+  ('million rupees ... about N crore') and `to_base` multiplied every scale word, so the value
+  came out 10^7 too large. Now only the first run of adjacent scale words counts ('thousand
+  crore' still composes). `to_base` also feeds triangulation, so the agent's cross-checks had
+  the same bug. Saved dev answers rescored offline with the fix: 19/20 (95%), nothing flipped
+  the other way. The summary.json in the folder still says 85% (written before the fix).
+- The last miss is a basis error (a smaller figure labelled consolidated); one question, so
+  no change for it.
+- Next: held-out 10 once (DEFERRED_EVALS 8), the gate.
+Offline suite: 186 passed; ruff clean.

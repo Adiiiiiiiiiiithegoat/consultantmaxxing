@@ -11,7 +11,7 @@ from consultant.agents.research_associate import ResearchAssociate
 from consultant.llm import LLM
 from consultant.research.credibility import classify, domain
 from consultant.research.estimate import safe_eval
-from consultant.research.extract import PageFact, quote_in_text
+from consultant.research.extract import PageFact, quote_in_text, to_base
 from consultant.research.fact_store import Fact, FactStore
 from consultant.research.triangulate import triangulate
 from consultant.research.verify import verify_facts
@@ -164,6 +164,15 @@ def test_remote_page_reading_does_not_eat_the_reasoning_cap(tmp_path):
     assert res.spent["page_tokens"] >= 1000 and res.spent["tokens"] <= 9_500
     assert len(provider.queries) >= 2      # charged to tokens, the cap ends it after one
     assert res.brief.value == 1200
+
+
+def test_to_base_uses_only_the_first_run_of_scale_words():
+    assert to_base(153670, "crore") == (1.5367e12, "")
+    assert to_base(2.2, "lakh crore INR")[0] == 2.2e12
+    assert to_base(20, "thousand crore")[0] == 2e11           # adjacent words compose
+    v, rest = to_base(81724.7, "million rupees (consolidated) = about ₹8,172 crore")
+    assert v == 81724.7e6 and rest.startswith("inr")          # the restatement is ignored
+    assert to_base(63860, "INR million (Rs 6,386 crore)")[0] == 63860e6
 
 
 def test_triangulation_conflict_kept_as_range():

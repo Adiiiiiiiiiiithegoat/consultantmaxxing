@@ -92,17 +92,22 @@ def value_in_quote(value: float, quote: str, rel: float = 0.005) -> bool:
 
 def to_base(value: float, unit: str) -> tuple[float, str]:
     """Normalise scale words: (153670, 'crore') -> (1.5367e12, ''); currencies are kept
-    as the remaining unit text so INR and USD never mix."""
+    as the remaining unit text so INR and USD never mix. Only the first run of adjacent scale
+    words counts ('thousand crore' composes): a unit like 'million rupees (about 8,172 crore)'
+    restates the figure, and multiplying both scales made it 10^7 too large."""
     u = norm(unit).replace("₹", " inr ").replace("$", " usd ").replace("lakh crore", "lakhcrore")
     alias = {"rs": "inr", "rs.": "inr", "rupees": "inr", "rupee": "inr", "dollars": "usd",
              "us": "usd", "lakhcrore": "lakh crore"}
-    scale, rest = 1.0, []
+    scale, rest, run = 1.0, [], "before"  # before -> in (scale words) -> after
     for tok in u.replace("(", " ").replace(")", " ").split():
         tok = alias.get(tok, tok)
         if tok in SCALE:
-            scale *= SCALE[tok]
-        elif tok not in rest:
-            rest.append(tok)
+            if run != "after":
+                scale, run = scale * SCALE[tok], "in"
+        else:
+            run = "after" if run == "in" else run
+            if tok not in rest:
+                rest.append(tok)
     return value * scale, " ".join(rest)
 
 
