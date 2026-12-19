@@ -90,10 +90,10 @@ def llm_server(answered=False):
     return reply
 
 
-def make(tmp_path, answered=False, caps=None):
+def make(tmp_path, answered=False, caps=None, cfg=CFG):
     site.hits = []
     clock = Clock()
-    llm = LLM(CFG, cache_dir=tmp_path / "c", sleep=clock.sleep, clock=clock,
+    llm = LLM(cfg, cache_dir=tmp_path / "c", sleep=clock.sleep, clock=clock,
               http_client=httpx.Client(transport=httpx.MockTransport(llm_server(answered))))
     provider = Provider()
     web = Web(provider, cache_dir=tmp_path / "w", sleep=lambda s: None,
@@ -152,6 +152,18 @@ def test_token_cap_stops_research_but_brief_is_written(tmp_path):
     res = ra.research("What was Acme's revenue in FY2024?")
     assert res.spent["tokens"] <= 6000
     assert res.brief.answer
+
+
+def test_remote_page_reading_does_not_eat_the_reasoning_cap(tmp_path):
+    """On Claude the extractor is remote (Haiku). Its tokens used to count against the
+    question's token cap, so research stopped after one query; they now go on page_tokens."""
+    remote = {**CFG, "roles": {**CFG["roles"], "extractor": {"model": "fake/m"}}}
+    ra, provider, _, _ = make(tmp_path, answered=False, cfg=remote,
+                              caps={"searches": 10, "pages": 30, "tokens": 9_500})
+    res = ra.research("What was Acme's revenue in FY2024?")
+    assert res.spent["page_tokens"] >= 1000 and res.spent["tokens"] <= 9_500
+    assert len(provider.queries) >= 2      # charged to tokens, the cap ends it after one
+    assert res.brief.value == 1200
 
 
 def test_triangulation_conflict_kept_as_range():

@@ -185,8 +185,9 @@ class ResearchAssociate:
     def _search(self, question: str, context: str, hypothesis_id: str | None,
                 budget: Budget, facts: list[Fact]) -> int:
         """DuckDuckGo + our fetcher and extractor; facts appended to `facts`, returns the
-        number rejected."""
+        number rejected. Extraction tokens are recorded as budget.spent['page_tokens']."""
         rejected = 0
+        pages_budget = Budget()
         plan = self._ask(PLAN_SYS, f"QUESTION: {question}\n{context}", SearchPlan)
         queue, tried, seen = list(plan.queries[:3]), set(), set()
         try:  # the cap ends the search, never the caller: the brief is still written
@@ -215,7 +216,13 @@ class ResearchAssociate:
                     if not dated_ok(page.date, self.as_of):
                         continue  # backtest: source not provably from before the cut-off
                     read += 1
-                    found, rej = extract_facts(self.llm, page, question, self.extractor_role)
+                    # Page reading is bounded by the pages cap, so its tokens go on their own
+                    # counter, not the reasoning cap: on a remote extractor (Claude Haiku) they
+                    # took ~18K of a 25K cap and the brief was never written. The run-level
+                    # budget still sees them (scoped replaces only this question's budget).
+                    with self.llm.scoped(pages_budget):
+                        found, rej = extract_facts(self.llm, page, question,
+                                                   self.extractor_role)
                     rejected += rej
                     for pf in found:
                         facts.append(self._store(page, pf, hypothesis_id))
@@ -232,6 +239,7 @@ class ResearchAssociate:
                     queue.append(gap.next_query)
         except BudgetExceeded:
             pass
+        budget.charge("page_tokens", pages_budget.spent["tokens"])
         return rejected
 
     def research(self, question: str, hypothesis_id: str | None = None,

@@ -1454,3 +1454,22 @@ Offline suite: 183 passed; ruff clean.
   judge make calls. Dry run on the 15 agent-clean-dev workspaces: all prepare. Test: no agent
   turn re-runs, the concise schema is used, prepare is idempotent.
 Offline suite: 184 passed; ruff clean.
+
+## Follow-up runs and the page-token fix (2026-12-19)
+- `concise-rw-dev` (concise write-up on agent-clean-dev's saved investigations, so only the
+  write-up differs): communication 3.60 -> 4.13, structure 3.67 -> 3.33, recommendation
+  3.40 -> 3.27, maths 4.00 -> 3.87, overall 3.48 -> 3.47. The pre-set rule says overall must
+  not fall below 3.48, so it is not adopted and stays behind `agent-concise`. The overall
+  change is within noise; the trade is clearer prose for a thinner argument.
+- `fact-claude` dev 20 on Claude: 35% (Groq in October: 75%), verifier 100%, unsourced 0.
+  12 of 13 misses were "research budget cap" briefs at 22-25K of the 25K cap, most with
+  3-8 verified facts already in hand. Cause: on Groq the extractor was local Ollama, and local
+  calls are not charged to budgets; on Claude it is Haiku, and page reading took ~18K tokens
+  a question, leaving nothing for the brief. The 13th was a real miss (no full-year figure found).
+  Fix: extraction runs under its own scoped budget and is recorded as `spent['page_tokens']`;
+  page reading is still bounded by the pages cap and the run-level budget still sees it. The
+  agent's research (30K cap) had the same problem. Not a gate change: the cap was sized for
+  reasoning calls only. Diagnosed from dev; the held-out had shown only the same outcome shape.
+  Test with a remote extractor: one query before the fix, several after.
+- Next: rerun dev into `fact-claude-v2`, then held-out once (DEFERRED_EVALS 7-8).
+Offline suite: 185 passed; ruff clean.
